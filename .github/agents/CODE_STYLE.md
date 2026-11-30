@@ -79,7 +79,8 @@ import chalk from 'chalk'; // terminal colors, via the logger where possible
 ```
 
 YAML is parsed with the `yaml` package (`YAML.parse`). Read files with the `fs`
-module.
+module, except in `src/core/`, which imports no Node built-ins and reads
+through a `FileSource` (see ARCHITECTURE.md, "Core").
 
 ## Before committing
 

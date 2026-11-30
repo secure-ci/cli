@@ -4,8 +4,8 @@ import * as path from 'path';
 import { buildInventory, lockEntries, validate } from './library';
 import type { AdvisorySource } from './library';
 import type { AdvisoryReport, AdvisoryTarget } from './advisories';
-import { validateWorkflow } from './parser/validator';
-import { formatReport } from './report';
+import { validateWorkflow } from '../parser/validator';
+import { formatReport } from '../report';
 import type { InventoryAction } from './inventory';
 
 const SHA_A = 'a'.repeat(40);

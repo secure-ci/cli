@@ -58,6 +58,8 @@ introduction and install steps, see the [README](README.md).
   - [Inventory and lockfiles](#inventory-and-lockfiles)
   - [Pin and update](#pin-and-update)
   - [Network access: resolvers and fetchers](#network-access-resolvers-and-fetchers)
+  - [Advisories: `AdvisoryChecker`](#advisories-advisorychecker)
+  - [Workers and edge runtimes: `@secureci/cli/core`](#workers-and-edge-runtimes-secureciclicore)
 - [Architecture](#architecture)
 
 ## Commands at a glance
@@ -1191,8 +1193,14 @@ import {
 The exported API is `validate`, `buildInventory`, `lockEntries`, `diffLock`,
 `mergeLock`, `parseSecureciLockfile`, `parseGitHubLockfile`,
 `serializeSecureciLockfile`, `pinContent`, `applyEdits`, `parseActionSpec`,
-`updateContent` and `latestTag`, with their types. The parser, validator,
-dry-run and executor exports that were there before are unchanged.
+`updateContent`, `latestTag`, `memoryFiles` and `AdvisoryChecker`, with
+their types. The parser, validator, dry-run and executor exports that were
+there before are unchanged.
+
+`@secureci/cli` needs Node.js. For Cloudflare Workers, other edge runtimes
+or a browser, import the same functions from `@secureci/cli/core`, which
+uses no Node.js built-ins (see
+[Workers and edge runtimes](#workers-and-edge-runtimes-secureciclicore)).
 
 ### Validate
 
@@ -1320,6 +1328,98 @@ const resolveSha: ShaResolver = async (uses) => {
 `buildInventory` calls it for each reference that isn't pinned, and its
 `fetch` for each remote composite action or reusable workflow it follows.
 
+### Advisories: `AdvisoryChecker`
+
+`AdvisoryChecker` is what `secureci validate` and `secureci inventory` use
+to look up known security advisories (since v1.6.0). Pass one as
+`validate`'s `advisories`, or call `check(targets)` yourself.
+
+From `@secureci/cli/core` it takes all of its network access and storage
+as functions:
+
+```ts
+import { AdvisoryChecker, validate } from '@secureci/cli/core';
+
+const advisories = new AdvisoryChecker({
+  // GET a GitHub REST API URL: the body, or { body, link } for the next page.
+  httpGet: async (url, headers) => {
+    const res = await fetch(url, { headers });
+    if (!res.ok)
+      throw Object.assign(new Error(`HTTP ${res.status}`), {
+        status: res.status
+      });
+    return {
+      body: await res.text(),
+      link: res.headers.get('link') ?? undefined
+    };
+  },
+  // A repository's tags: tag name -> commit SHA, or undefined.
+  listTags: (owner, repo) => myListTags(owner, repo),
+  token: installationToken, // or a function returning one; never logged
+  cache: myKvCache // optional: { get(owner, repo), set(owner, repo, entry) }
+});
+const report = await validate(files, { advisories });
+```
+
+- `httpGet` and `listTags` are required in `core`. `listTags` is called
+  only when a reference has an advisory and its release can't be read from
+  the reference itself (a moving tag such as `v4`, or a SHA pin).
+- `token` is sent as `Authorization: Bearer` to `apiUrl` (default
+  `https://api.github.com`) and to next pages on the same host only. A
+  token GitHub rejects (401) is dropped and the request retried without it.
+  A function is called once, on the first request. The checker logs
+  nothing.
+- `cache` defaults to one in memory, for that checker. Give your own (for
+  example over a Workers KV namespace) to share lookups: `get` and `set`
+  receive the lower-cased `owner` and `repo` and an entry with `api`,
+  `fetchedAt`, `advisories` and `truncated`. Entries are re-fetched after
+  `ttlMs` (default 24 hours); `offline: true` uses the cache only.
+
+From `@secureci/cli`, every option is optional and defaults to what the
+command line uses: Node.js `https`, `git ls-remote` for tags, the
+`$GITHUB_TOKEN` / `$GH_TOKEN` / `gh auth token` token, `$GITHUB_API_URL`,
+and the cache in `~/.secureci/advisories` (`cacheDir` to move it).
+
+### Workers and edge runtimes: `@secureci/cli/core`
+
+`@secureci/cli/core` (since v1.6.0) exports the library API without the
+runner, the disk or any Node.js built-in (`fs`, `path`, `child_process`,
+`http`, `crypto` and so on), so it bundles for Cloudflare Workers, queue
+consumers, other edge runtimes and the browser:
+
+```ts
+import {
+  validate,
+  buildInventory,
+  lockEntries,
+  diffLock,
+  mergeLock,
+  parseSecureciLockfile,
+  serializeSecureciLockfile,
+  pinContent,
+  applyEdits,
+  parseActionSpec,
+  updateContent,
+  latestTag,
+  parseFile,
+  memoryFiles,
+  AdvisoryChecker
+} from '@secureci/cli/core';
+```
+
+- The functions are the ones `@secureci/cli` exports, and give the same
+  results: `validate` returns what `secureci validate --format json` prints
+  for the same files.
+- `parseFile`, `parseWorkflow` and `parseAction` take a path and a
+  `FileSource` (no disk default), such as `memoryFiles(files)` over a
+  `RepoFiles` object: `parseFile('.github/workflows/ci.yml', memoryFiles(files))`.
+- `AdvisoryChecker` needs `httpGet` and `listTags` (see
+  [above](#advisories-advisorychecker)).
+- The runner (`executeWorkflow`, `dryRun`), the logger and the disk-based
+  helpers are only in `@secureci/cli`.
+- Its one dependency, `yaml`, ships a build without Node.js built-ins, which
+  bundlers that target browsers or Workers pick.
+
 ## Architecture
 
 ```
@@ -1333,10 +1433,16 @@ src/
 ├── advisories.ts             # GitHub Advisory Database lookups, version ranges, cache
 ├── contract-source.ts        # --contract from a path or owner/repo/path@ref
 ├── init.ts                   # `secureci init` workflow generator
-├── index.ts                  # Library exports
-├── library.ts                # Library API on file contents (validate, buildInventory)
-├── validate.ts               # What `validate` checks per file (CLI and library)
+├── index.ts                  # Library exports (`@secureci/cli`)
+├── validate.ts               # What `validate` checks per file, as the CLI runs it
 ├── version.ts                # --version (embedded in the standalone binary)
+├── core/                     # `@secureci/cli/core`: the checks with no Node.js built-ins
+│   ├── index.ts              # Core library exports
+│   ├── library.ts            # Library API on file contents (validate, buildInventory)
+│   ├── validate.ts           # What `validate` checks per file (CLI and library)
+│   ├── files.ts              # FileSource, memoryFiles: in-memory repository contents
+│   ├── path.ts               # POSIX path helpers for workflow paths
+│   └── ...                   # Pure halves of the parser, inventory, lockfile, pin and advisory modules
 ├── parser/
 │   ├── workflow-parser.ts    # Parse workflow and action YAML
 │   ├── validator.ts          # Validate syntax and expressions
@@ -1372,7 +1478,7 @@ src/
 │   ├── ansi.ts               # Terminal colours
 │   ├── key-value.ts          # --input/--secret/--env/--var parsing
 │   ├── env-file.ts           # --env-file/--secret-file/... parsing and precedence
-│   ├── files.ts              # Where checks read files from: disk, or in-memory contents
+│   ├── files.ts              # diskFiles: the CLI reads files from disk
 │   └── repository.ts         # Repository root for ./ references
 └── types/
     └── index.ts              # TypeScript types

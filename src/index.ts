@@ -7,20 +7,35 @@ export * from './utils/logger';
 
 // Library API: the CLI's checks and fixes on file contents (no disk, and
 // network only through the resolvers and fetchers passed in). See DOCS.md
-// "Library use".
-export { validate, buildInventory, lockEntries } from './library';
+// "Library use". `@secureci/cli/core` (src/core/index.ts) is the same API
+// without Node built-ins, for Workers and edge runtimes.
+export { validate, buildInventory, lockEntries } from './core/library';
 export type {
   RepoFiles,
   ValidateOptions,
   InventoryOptions,
   RepoInventory,
   AdvisorySource
-} from './library';
+} from './core/library';
+export { memoryFiles } from './utils/files';
+export type { FileSource } from './utils/files';
 export type { ValidationReport, FileReport, ContractInfo } from './report';
+// The CLI's AdvisoryChecker: Node's https, git tags and the disk cache by
+// default. The core one takes httpGet and listTags.
+export { AdvisoryChecker } from './advisories';
 export type {
+  AdvisoryOptions,
+  AdvisoryCheckerOptions,
+  AdvisoryCache,
+  AdvisoryCacheEntry,
+  Advisory,
   AdvisoryReport,
   AdvisoryTarget,
-  AdvisoryFinding
+  AdvisoryFinding,
+  AdvisorySeverity,
+  HttpGet,
+  ListTags,
+  TokenSource
 } from './advisories';
 export { diffLock, mergeLock } from './inventory';
 export type {

@@ -1,5 +1,5 @@
-import { applyEdits, commentEdit, findUsesSites } from './pin';
-import type { Edit, PinProblem } from './pin';
+import { applyEdits, commentEdit, findUsesSites } from './core/pin';
+import type { Edit, PinProblem } from './core/pin';
 
 /** An action named on the command line: `owner/repo[/path][@ref]`. */
 export interface ActionSpec {

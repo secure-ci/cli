@@ -1,13 +1,13 @@
-import * as path from 'path';
 import {
   addTransitive,
   directActions,
   InventoryAction,
   ShaResolver
 } from './inventory';
-import { parsePipelineContractText } from './parser/pipeline-contract-parser';
-import { buildReport, ContractInfo, ValidationReport } from './report';
-import { FileSource, memoryFiles } from './utils/files';
+import { dirname } from './path';
+import { parsePipelineContractText } from './pipeline-contract-parser';
+import { buildReport, ContractInfo, ValidationReport } from '../report';
+import { FileSource, memoryFiles } from './files';
 import { AdvisorySource, validateFiles } from './validate';
 
 export { lockEntries } from './inventory';
@@ -28,9 +28,7 @@ function workflowPaths(files: RepoFiles): string[] {
   return Object.keys(files)
     .map((file) => file.replace(/\\/g, '/').replace(/^(\.\/|\/)+/, ''))
     .filter(
-      (file) =>
-        path.posix.dirname(file) === '.github/workflows' &&
-        /\.ya?ml$/.test(file)
+      (file) => dirname(file) === '.github/workflows' && /\.ya?ml$/.test(file)
     )
     .sort();
 }
@@ -74,7 +72,6 @@ export async function validate(
       files: memoryFiles(files),
       contract: contract && (() => parsePipelineContractText(contract.content)),
       recurse: options.contractRecurse ?? 'local',
-      offline: true,
       advisories: options.advisories
     }
   );

@@ -38,7 +38,8 @@ A single CLI that understands GitHub Actions the way the runner does:
   somewhere new.
 - **Use it as a library** — validate, inventory, pin and update on file
   contents (no checkout), with your own resolvers for anything that needs the
-  network ([DOCS.md → Library use](DOCS.md#library-use)).
+  network, in Node.js or, through `@secureci/cli/core`, in Cloudflare Workers
+  and other edge runtimes ([DOCS.md → Library use](DOCS.md#library-use)).
 
 Because it evaluates expressions and `if:` conditions like GitHub does — honoring
 context-availability rules and rejecting invalid `if:` the same way — you get
