@@ -51,3 +51,10 @@ export function dirname(path: string): string {
   if (hasRoot && end === 1) return '//';
   return path.slice(0, end);
 }
+
+/** `value` without trailing `/`s, in linear time (no backtracking regex). */
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
+}

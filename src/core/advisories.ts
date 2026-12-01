@@ -1,4 +1,5 @@
 import { collectReferences } from './inventory';
+import { trimTrailingSlashes } from './path';
 import type { FileSource } from './files';
 import type { InventoryAction, Reference } from './inventory';
 import type { ParsedFile, ValidationError } from '../types';
@@ -527,7 +528,7 @@ export async function fetchRepoAdvisories(
   options: AdvisoryLookupOptions
 ): Promise<AdvisoryLookup> {
   if (!validName(owner) || !validName(repo)) return { advisories: [] };
-  const api = (options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, '');
+  const api = trimTrailingSlashes(options.apiUrl ?? DEFAULT_API_URL);
   const now = (options.now ?? Date.now)();
   const ttl = options.ttlMs ?? ADVISORY_TTL_MS;
   const cache = options.cache ?? memoryAdvisoryCache();

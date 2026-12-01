@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { dirname, join, normalize } from './path';
+import { dirname, join, normalize, trimTrailingSlashes } from './path';
 
 // Workflow paths always use `/`, so these must agree with path.posix.
 const SAMPLES = [
@@ -55,4 +55,25 @@ describe('dirname', () => {
       expect(dirname(sample)).toBe(path.posix.dirname(sample));
     }
   );
+});
+
+describe('trimTrailingSlashes', () => {
+  it('drops every trailing slash and nothing else', () => {
+    expect(trimTrailingSlashes('https://ghe.example.com/api/v3///')).toBe(
+      'https://ghe.example.com/api/v3'
+    );
+    expect(trimTrailingSlashes('https://api.github.com')).toBe(
+      'https://api.github.com'
+    );
+    expect(trimTrailingSlashes('a//b')).toBe('a//b');
+    expect(trimTrailingSlashes('///')).toBe('');
+    expect(trimTrailingSlashes('')).toBe('');
+  });
+
+  it('runs in linear time on many slashes not at the end', () => {
+    const input = '/'.repeat(200_000) + 'x';
+    const start = performance.now();
+    expect(trimTrailingSlashes(input)).toBe(input);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
 });
