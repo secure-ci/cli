@@ -36,6 +36,10 @@ A single CLI that understands GitHub Actions the way the runner does:
 - **Inventory** every action a workflow pulls in, resolve each tag to a commit
   SHA, and **catch supply-chain drift** when a tag quietly starts pointing
   somewhere new.
+- **Use it as a library** — validate, inventory, pin and update on file
+  contents (no checkout), with your own resolvers for anything that needs the
+  network, in Node.js or, through `@secureci/cli/core`, in Cloudflare Workers
+  and other edge runtimes ([DOCS.md → Library use](DOCS.md#library-use)).
 
 Because it evaluates expressions and `if:` conditions like GitHub does — honoring
 context-availability rules and rejecting invalid `if:` the same way — you get
@@ -74,10 +78,10 @@ less install.sh
 sh install.sh
 ```
 
-Set `SECURECI_VERSION=1.5.0` to install a specific release,
+Set `SECURECI_VERSION=1.6.0` to install a specific release,
 `SECURECI_INSTALL_DIR` to install somewhere else, and
 `SECURECI_REQUIRE_ATTESTATION=1` to fail unless `gh` verifies build provenance
-(e.g. `curl -fsSL https://secure-ci.dev/install.sh | SECURECI_VERSION=1.5.0 sh`).
+(e.g. `curl -fsSL https://secure-ci.dev/install.sh | SECURECI_VERSION=1.6.0 sh`).
 If the release's download link fails (GitHub has returned `504` for one while
 its API still served the files), the script fetches the same files through the
 GitHub API instead; the `SHA256SUMS` and provenance checks are unchanged.

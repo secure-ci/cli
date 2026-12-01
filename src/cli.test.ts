@@ -993,6 +993,203 @@ describe('secureci commands', () => {
     );
   });
 
+  it('validate --format json matches the library validate()', async () => {
+    const { validate } = await import('./core');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-lib-cli-'));
+    const files: Record<string, string> = {
+      '.github/workflows/ci.yml': [
+        'name: CI',
+        'on: push',
+        'jobs:',
+        '  build:',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - uses: ./.github/actions/greet',
+        '        with:',
+        '          who: ${{ github.event.issue.title }}',
+        ''
+      ].join('\n'),
+      '.github/actions/greet/action.yml': [
+        'name: Greet',
+        'description: Greet someone',
+        'inputs:',
+        '  who:',
+        '    description: Who',
+        'runs:',
+        '  using: composite',
+        '  steps:',
+        '    - run: echo "${{ inputs.who }}"',
+        '      shell: bash',
+        ''
+      ].join('\n')
+    };
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), content);
+    }
+    const paths = Object.keys(files);
+    const cli = run(
+      ['validate', ...paths, '--format', 'json', '--offline'],
+      dir
+    );
+    expect(cli.status).toBe(1);
+    expect(JSON.parse(cli.stdout)).toEqual(await validate(files, { paths }));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('validate --contract --format json matches core validate() on every check', async () => {
+    const { validate } = await import('./core');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-core-cli-'));
+    const sha = 'a'.repeat(40);
+    const files: Record<string, string> = {
+      '.github/workflows/ci.yml': [
+        'name: CI',
+        'on: [push, pull_request_target]',
+        'jobs:',
+        '  build:',
+        '    runs-on: ubuntu-latest',
+        "    if: ${{ github.event_name == 'push' }}",
+        '    steps:',
+        '      - uses: actions/checkout@v4',
+        '        with:',
+        '          ref: ${{ github.event.pull_request.head.sha }}',
+        '      - run: npm test',
+        '      - uses: ./.github/actions/greet',
+        '        with:',
+        '          who: ${{ github.head_ref }}',
+        '      - uses: org/legacy-deploy@v1',
+        '  release:',
+        '    needs: build',
+        '    uses: ./.github/workflows/release.yml',
+        ''
+      ].join('\n'),
+      '.github/workflows/release.yml': [
+        'name: Release',
+        'on: workflow_call',
+        'permissions: write-all',
+        'jobs:',
+        '  ship:',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        `      - uses: org/security-scan@${sha} # v1.3.0`,
+        '      - if: ${{ nope() }}',
+        '        run: echo',
+        ''
+      ].join('\n'),
+      '.github/actions/greet/action.yml': [
+        'name: Greet',
+        'description: Greet someone',
+        'inputs:',
+        '  who:',
+        '    description: Who',
+        'runs:',
+        '  using: composite',
+        '  steps:',
+        '    - run: echo "${{ inputs.who }}"',
+        '      shell: bash',
+        ''
+      ].join('\n'),
+      'secureci.lock': JSON.stringify({
+        version: 2,
+        actions: { 'actions/checkout@v4': { commit: sha } }
+      })
+    };
+    const contract = [
+      'required:',
+      '  - uses: org/security-scan',
+      '    min-version: v1.2.0',
+      'forbidden:',
+      '  - uses: org/legacy-deploy',
+      'forbidden-triggers:',
+      '  - pull_request_target',
+      'permissions:',
+      '  max:',
+      '    contents: read',
+      'lockfile:',
+      '  required: true',
+      ''
+    ].join('\n');
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), content);
+    }
+    fs.writeFileSync(path.join(dir, 'contract.yml'), contract);
+    const paths = [
+      '.github/workflows/ci.yml',
+      '.github/workflows/release.yml',
+      '.github/actions/greet/action.yml'
+    ];
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-home-'));
+    try {
+      const cli = run(
+        [
+          'validate',
+          ...paths,
+          '--contract',
+          'contract.yml',
+          '--format',
+          'json',
+          '--offline'
+        ],
+        dir,
+        { ...process.env, HOME: home, USERPROFILE: home }
+      );
+      expect(cli.status).toBe(1);
+      const report = await validate(files, {
+        paths,
+        contract: { source: 'contract.yml', content: contract }
+      });
+      const rules = new Set(
+        'files' in report
+          ? report.files.flatMap((f) => f.errors.map((e) => e.rule))
+          : []
+      );
+      // The checks this compares: each one finds something here.
+      for (const rule of [
+        'secureci/contract',
+        'secureci/injection',
+        'secureci/dangerous-trigger',
+        'secureci/permissions',
+        'secureci/expression'
+      ]) {
+        expect(rules).toContain(rule);
+      }
+      expect(JSON.parse(cli.stdout)).toEqual(report);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('exposes the library as @secureci/cli and @secureci/cli/core', () => {
+    const exportsOf = (name: string): string[] =>
+      JSON.parse(
+        execFileSync(
+          'node',
+          [
+            '-e',
+            `console.log(JSON.stringify(Object.keys(require(${JSON.stringify(name)})).sort()))`
+          ],
+          { cwd: root, encoding: 'utf-8' }
+        )
+      );
+    const main = exportsOf('@secureci/cli');
+    const core = exportsOf('@secureci/cli/core');
+    expect(main).toEqual(expect.arrayContaining(core));
+    expect(main).toEqual(
+      expect.arrayContaining(['executeWorkflow', 'parseFile', 'dryRun'])
+    );
+    expect(core).not.toContain('executeWorkflow');
+    expect(core).toContain('AdvisoryChecker');
+    // Deep imports of dist/ keep working.
+    expect(exportsOf('@secureci/cli/dist/runner/job-plan')).toContain(
+      'expandMatrix'
+    );
+    expect(exportsOf('@secureci/cli/dist/runner/job-plan.js')).toContain(
+      'expandMatrix'
+    );
+  });
+
   it('inventory lists resolved actions and tracks drift via a lockfile', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-inv-cli-'));
     fs.mkdirSync(path.join(dir, '.github', 'workflows'), { recursive: true });
