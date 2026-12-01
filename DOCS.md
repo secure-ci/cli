@@ -1197,6 +1197,10 @@ The exported API is `validate`, `buildInventory`, `lockEntries`, `diffLock`,
 their types. The parser, validator, dry-run and executor exports that were
 there before are unchanged.
 
+The package ships TypeScript declarations for `@secureci/cli` and
+`@secureci/cli/core` (since v1.6.0; up to v1.5.0 it shipped JavaScript
+only), through the `types` condition of each `exports` entry.
+
 `@secureci/cli` needs Node.js. For Cloudflare Workers, other edge runtimes
 or a browser, import the same functions from `@secureci/cli/core`, which
 uses no Node.js built-ins (see
