@@ -1,6 +1,6 @@
 {
   "name": "@secureci/cli",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "SecureCI: validate, check against pipeline standards, and run GitHub Actions workflows locally",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -18,7 +18,7 @@
     "./dist/*": "./dist/*.js"
   },
   "bin": {
-    "secureci": "./dist/cli.js"
+    "secureci": "dist/cli.js"
   },
   "files": [
     "dist/**/*.js",

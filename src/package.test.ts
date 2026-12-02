@@ -106,6 +106,35 @@ describe('published package', () => {
     expect(pkg.types).toBe('dist/index.d.ts');
   });
 
+  it('references no source maps that are not packed', () => {
+    const dangling: string[] = [];
+    for (const file of packed) {
+      if (!/\.(?:js|d\.ts)$/.test(file)) continue;
+      const text = fs.readFileSync(path.join(dir, file), 'utf8');
+      for (const [, url] of text.matchAll(/[#@] sourceMappingURL=(\S+)/g)) {
+        if (url.startsWith('data:')) continue;
+        const map = path.posix.join(path.posix.dirname(file), url);
+        if (!packed.has(map)) dangling.push(`${file} -> ${map}`);
+      }
+    }
+    expect(dangling).toEqual([]);
+  });
+
+  it('needs no `npm pkg fix` corrections', () => {
+    const fixDir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-pkgfix-'));
+    try {
+      const file = path.join(fixDir, 'package.json');
+      fs.copyFileSync(path.join(ROOT, 'package.json'), file);
+      execFileSync('npm', ['pkg', 'fix', '--ignore-scripts'], {
+        cwd: fixDir,
+        stdio: 'pipe'
+      });
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(pkg);
+    } finally {
+      fs.rmSync(fixDir, { recursive: true, force: true });
+    }
+  });
+
   it('ships no tests or test declarations', () => {
     expect([...packed].filter((file) => /\.test\./.test(file))).toEqual([]);
     expect([...packed].filter((file) => file.startsWith('src/'))).toEqual([]);
