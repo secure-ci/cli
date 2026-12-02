@@ -240,7 +240,7 @@ require a user response before continuing.
    Snippet:
 
    ```yaml
-   - uses: secure-ci/cli@<40-char-sha> # v1.6.0
+   - uses: secure-ci/cli@<40-char-sha> # v1.6.1
      with:
        inventory: check
        upload-sarif: false
