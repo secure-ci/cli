@@ -22,8 +22,21 @@ const DASH = /^(\s*)(-\s+)/;
 
 const indentOf = (line: string): number => /^\s*/.exec(line)![0].length;
 const isFiller = (line: string): boolean => /^\s*(#.*)?$/.test(line);
+/**
+ * The value without a trailing YAML comment (a `#` after whitespace).
+ * A linear scan: a regex such as /\s+#.*$/ backtracks on long runs of
+ * spaces, and workflow text is untrusted.
+ */
+function stripComment(value: string): string {
+  for (let i = 1; i < value.length; i++) {
+    if (value[i] === '#' && /\s/.test(value[i - 1] ?? '')) {
+      return value.slice(0, i).trimEnd();
+    }
+  }
+  return value;
+}
 const unquote = (value: string): string =>
-  value.replace(/\s+#.*$/, '').replace(/^(["'])(.*)\1$/, '$2');
+  stripComment(value).replace(/^(["'])(.*)\1$/, '$2');
 
 interface Step {
   /** 0-based line of `uses:`. */

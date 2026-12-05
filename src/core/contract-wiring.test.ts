@@ -132,3 +132,26 @@ describe('secureciSteps', () => {
     expect(secureciSteps('uses: secure-ci/cli@v1\n')).toEqual([]);
   });
 });
+
+describe('reading a contract value', () => {
+  it('drops a trailing comment and quotes', () => {
+    const wf = (value: string) =>
+      workflow(
+        `      - uses: secure-ci/cli@v1\n        with:\n          contract: ${value}`
+      );
+    expect(secureciSteps(wf(`'${REF}' # pinned`))[0]?.contract).toBe(REF);
+    expect(secureciSteps(wf(`"${REF}"`))[0]?.contract).toBe(REF);
+    // A # not after whitespace is part of the value.
+    expect(secureciSteps(wf('a#b # note'))[0]?.contract).toBe('a#b');
+  });
+
+  it('stays fast on long runs of spaces and comment markers', () => {
+    const long = `x${' '.repeat(50_000)}y${' #'.repeat(20_000)}`;
+    const wf = workflow(
+      `      - uses: secure-ci/cli@v1\n        with:\n          contract: ${long}`
+    );
+    const start = Date.now();
+    expect(secureciSteps(wf)[0]?.contract).toBe(`x${' '.repeat(50_000)}y`);
+    expect(Date.now() - start).toBeLessThan(500);
+  });
+});
