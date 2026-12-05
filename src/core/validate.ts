@@ -70,7 +70,7 @@ export async function validateFile(
           {
             path: 'root',
             message:
-              'Pipeline contracts validate job/step sequences and only apply to workflow files, not actions',
+              'Governance policies validate job/step sequences and only apply to workflow files, not actions',
             severity: 'error' as const
           }
         ]

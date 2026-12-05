@@ -13,7 +13,7 @@ function ruleIdFor(error: ValidationError): string {
 
 const RULES: Record<string, string> = {
   'secureci/validation': 'Workflow or action structure',
-  'secureci/contract': 'Pipeline contract',
+  'secureci/contract': 'Governance policy',
   'secureci/expression': 'Expression / if: condition',
   'secureci/injection': 'Untrusted input in a shell or script',
   'secureci/permissions': 'GITHUB_TOKEN permissions',

@@ -176,7 +176,7 @@ export function forbiddenTriggerErrors(
     .filter((t) => forbidden.includes(t))
     .map((trigger) => ({
       path: `on.${trigger}`,
-      message: `Trigger "${trigger}" is forbidden by the pipeline contract (forbidden-triggers)`,
+      message: `Trigger "${trigger}" is forbidden by the governance policy (forbidden-triggers)`,
       severity: 'error' as const,
       rule: 'secureci/contract'
     }));

@@ -6,7 +6,7 @@ behavior and every flag, see [DOCS.md](../../DOCS.md).
 ## Overview
 
 The CLI parses GitHub Actions workflow/action YAML, validates it (optionally
-against a pipeline contract), and runs it locally — jobs in `needs:` order,
+against a governance policy), and runs it locally — jobs in `needs:` order,
 matrix combinations (concurrently, up to `--parallel`), reusable workflows, and composite / JavaScript / Docker
 actions, each job isolated in a container by default.
 

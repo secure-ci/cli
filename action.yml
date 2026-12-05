@@ -1,5 +1,5 @@
 name: SecureCI GHA
-description: Validate GitHub Actions workflows and check them against a pipeline contract, with optional SARIF upload to code scanning.
+description: Validate GitHub Actions workflows and enforce a governance policy, with optional SARIF upload to code scanning.
 author: SecureCI
 branding:
   icon: shield
@@ -11,7 +11,7 @@ inputs:
     required: false
     default: ''
   contract:
-    description: 'Pipeline contract to check workflows against (optional): a path, or owner/repo/path@ref in another repository (pin to a commit SHA; a private repository needs a github-token that can read it).'
+    description: 'Governance policy to check workflows against (optional): a path, or owner/repo/path@ref in another repository (pin to a commit SHA; a private repository needs a github-token that can read it).'
     required: false
     default: ''
   contract-recurse:
@@ -39,7 +39,7 @@ inputs:
     required: false
     default: '1.6.1'
   github-token:
-    description: 'Token used by the CLI to look up security advisories for the actions you use (raising the API rate limit), and to fetch a private remote contract or private actions/workflows for --contract-recurse all.'
+    description: 'Token used by the CLI to look up security advisories for the actions you use (raising the API rate limit), and to fetch a private remote governance policy or private actions/workflows for --contract-recurse all.'
     required: false
     default: ${{ github.token }}
 

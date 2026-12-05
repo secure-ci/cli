@@ -30,7 +30,7 @@ A single CLI that understands GitHub Actions the way the runner does:
   (untrusted `${{ }}` input expanded into `run:` scripts), over-broad
   `GITHUB_TOKEN` permissions and `pull_request_target` / `workflow_run` jobs
   that run untrusted code (noting whether `actions/checkout`'s safe default
-  covers the checkout), and **check them against a pipeline contract**
+  covers the checkout), and **check them against a governance policy**
   (required/forbidden actions, ordering, minimum versions, SHA-pinning,
   permissions, forbidden triggers and advisory severity rules).
 - **Inventory** every action a workflow pulls in, resolve each tag to a commit
@@ -186,7 +186,7 @@ npx skills add secure-ci/cli --skill secureci
 - **Fast feedback loop** — iterate on a workflow in seconds instead of
   push-wait-repeat.
 - **Enforce org-wide standards** — a platform team writes one
-  [pipeline contract](DOCS.md#pipeline-contracts-validate---contract) ("every
+  [governance policy](DOCS.md#governance-policies-validate---contract) ("every
   deploy must run `security-scan ≥ v1.2` first, pinned to a SHA") and every repo
   is checked against it, locally and in CI.
 - **Supply-chain visibility** — [`secureci inventory`](DOCS.md#action-inventory-and-drift-secureci-inventory)
@@ -201,7 +201,7 @@ npx skills add secure-ci/cli --skill secureci
   Advisory Database.
 - **Machine-readable output** — `--format json|sarif` drops straight into CI and
   GitHub code scanning.
-- **Audit evidence** — the contract, `secureci.lock` and reports are plain files
+- **Audit evidence** — the policy, `secureci.lock` and reports are plain files
   you can commit and keep. See
   [using output as audit evidence](DOCS.md#using-output-as-audit-evidence) and
   the [compliance mapping](https://secure-ci.dev/compliance) (PCI DSS, DORA,
@@ -244,7 +244,7 @@ secureci run .github/workflows/deploy.yml --secret TOKEN
 # Read env vars, secrets, inputs and variables from .env-style files
 secureci run .github/workflows/deploy.yml --env-file .env --secret-file .secrets
 
-# Validate against a central pipeline contract, recursing into called workflows
+# Validate against a governance policy, recursing into called workflows
 secureci validate .github/workflows/deploy.yml \
   --contract contracts/platform-standard.yml --contract-recurse all
 
@@ -289,13 +289,13 @@ things to know:
 - **Not emulated:** deployment `environment:` (protection rules and
   environment-scoped secrets/vars: pass them with `--secret`/`--var`), and OIDC
   tokens for `id-token: write`.
-- **Contract checks** decide `if:` conditions only from the workflow's triggers
+- **Policy checks** decide `if:` conditions only from the workflow's triggers
   (`github.event_name`, and `github.ref` / `inputs` where the triggers pin
   them) and, without `--contract-recurse all`, don't look inside _remote_
   composite actions / reusable workflows.
 
 The exact scope of each is documented in
-[DOCS.md](DOCS.md#contract-limitations-v1-scope).
+[DOCS.md](DOCS.md#governance-policy-limitations-v1-scope).
 
 ## Security
 

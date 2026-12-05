@@ -37,8 +37,8 @@ Load when the prompt or the task involves any of:
   pinact, ratchet, StepSecurity / Harden-Runner, nektos/act (see
   [Other tools](#other-tools))
 
-For writing a pipeline contract (`--contract`) from scratch, point the user to
-DOCS.md "Pipeline contracts"; this skill passes an existing one through.
+For writing a governance policy (`--contract`) from scratch, point the user to
+DOCS.md "Governance policies"; this skill passes an existing one through.
 
 ## Other tools
 
@@ -315,7 +315,7 @@ Tell the user, in one short list:
 | `pin` reports unresolvable refs                    | Left unchanged; `pin --check` fails. Ask the user to fix or remove each ref.                                                             |
 | Only `.github/workflows/actions.lock` exists       | Ask before `--update-lock` (it switches to `secureci.lock`). Without it, `inventory: check` checks against `actions.lock`.               |
 | Both lockfiles exist, `--check` says they disagree | Ask which commit to trust, then run `gh actions-lock --relock` or `secureci inventory --update-lock` so both match.                      |
-| Org owns actions it wants on tags                  | Use a contract with `pins.allow`, then `secureci pin --contract <file>`; see DOCS.md "Supply-chain pinning".                             |
+| Org owns actions it wants on tags                  | Use a governance policy with `pins.allow`, then `secureci pin --contract <file>`; see DOCS.md "Supply-chain pinning".                    |
 
 ## Reference
 

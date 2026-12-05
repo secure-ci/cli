@@ -395,12 +395,12 @@ program
 program
   .command('validate')
   .description(
-    'Validate one or more workflow or action files, optionally against a pipeline contract'
+    'Validate one or more workflow or action files, optionally against a governance policy'
   )
   .argument('<file...>', 'Paths to workflow or action YAML files')
   .option(
     '-c, --contract <file>',
-    'Also check the workflow against a pipeline contract (required/forbidden actions, minimum versions, ordering)'
+    'Also check the workflow against a governance policy (required/forbidden actions, minimum versions, ordering)'
   )
   .addOption(
     new Option(
@@ -420,7 +420,7 @@ program
   )
   .option(
     '--offline',
-    'Do not use the network: skip the security advisory lookup (cached advisories are still used), and read remote contracts and actions only from the cache'
+    'Do not use the network: skip the security advisory lookup (cached advisories are still used), and read remote governance policies and actions only from the cache'
   )
   .action(
     async (
@@ -489,7 +489,7 @@ program
   )
   .option(
     '-c, --contract <file>',
-    "Leave the owners/actions in this pipeline contract's pins.allow on their tags"
+    "Leave the owners/actions in this governance policy's pins.allow on their tags"
   )
   .option(
     '--offline',
@@ -555,7 +555,7 @@ initCommand
   )
   .option(
     '-c, --contract <file>',
-    'Check workflows against this pipeline contract in the generated workflow'
+    'Check workflows against this governance policy in the generated workflow'
   )
   .option(
     '--no-upload',
@@ -1104,7 +1104,7 @@ async function runPin(
       allow = parsePipelineContract(source.file).pins?.allow ?? [];
     } catch (error) {
       logger.error(
-        `Could not read contract ${options.contract}: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Could not read governance policy ${options.contract}: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
       process.exit(1);
     }
@@ -1410,7 +1410,7 @@ async function runValidate(
       if (remote) {
         say(() =>
           logger.info(
-            `Using contract ${remote.uses}${remote.commit ? ` at commit ${remote.commit.slice(0, 12)}` : ''}`
+            `Using governance policy ${remote.uses}${remote.commit ? ` at commit ${remote.commit.slice(0, 12)}` : ''}`
           )
         );
       }
@@ -1439,7 +1439,7 @@ async function runValidate(
           say(() =>
             logger.info(
               stage === 'contract'
-                ? `Validating against pipeline contract: ${contractPath}`
+                ? `Validating against governance policy: ${contractPath}`
                 : `Validating ${stage}: ${file}`
             )
           )
@@ -1734,7 +1734,7 @@ orgCmd
   )
   .option(
     '-c, --contract <file>',
-    'Also check workflows against this pipeline contract (local file or owner/repo/path@ref)'
+    'Also check workflows against this governance policy (local file or owner/repo/path@ref)'
   )
   .option('--include-forks', 'Also scan forked repositories')
   .option(
