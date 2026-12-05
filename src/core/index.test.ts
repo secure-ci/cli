@@ -182,6 +182,7 @@ describe('@secureci/cli/core', () => {
       'AdvisoryChecker',
       'applyEdits',
       'buildInventory',
+      'compareLockfiles',
       'diffLock',
       'latestTag',
       'lockEntries',
@@ -191,10 +192,15 @@ describe('@secureci/cli/core', () => {
       'parseActionSpec',
       'parseFile',
       'parseGitHubLockfile',
+      'parsePipelineContractText',
       'parseSecureciLockfile',
       'parseWorkflow',
       'pinContent',
+      'renderInitWorkflow',
+      'sameContractReference',
+      'secureciSteps',
       'serializeSecureciLockfile',
+      'setContract',
       'updateContent',
       'validate'
     ]);
