@@ -802,7 +802,7 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 
 ## Use in CI (GitHub Action)
 
-Run the same checks on pull requests with the bundled composite action. It validates your workflows (optionally against a contract) and, by default, uploads a SARIF report so findings show up inline on the PR via GitHub code scanning.
+Run the same checks on pull requests with the bundled composite action. It validates your workflows (optionally against a contract) and, by default, uploads a SARIF report so findings show up inline on the PR via GitHub code scanning. It is listed on GitHub Marketplace as [SecureCI GHA](https://github.com/marketplace/actions/secureci-gha).
 
 ```yaml
 # .github/workflows/secureci.yml
