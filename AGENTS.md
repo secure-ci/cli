@@ -77,6 +77,16 @@ must be reflected in the docs **and** on the website, in the same piece of work:
 - **Link the two PRs** to each other. A CLI PR isn't done while the site still
   describes the old behavior.
 
+## Wording: governance policy
+
+User-facing text (README, DOCS.md, help, output, the website and the
+SecureCI GitHub App) calls the `--contract` file a **governance policy**:
+how an organization enforces one pipeline standard on every repository.
+Where it lives is the **governance repo**; what it finds are **policy
+violations**. Never "pipeline contract". Code, the `--contract` flag, the
+Action's `contract` input, YAML keys and the SARIF rule
+`secureci/contract` keep the name `contract`.
+
 ## Non-negotiables for any agent
 
 - **TDD:** write the failing test first, then the implementation. Don't add code

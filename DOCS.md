@@ -18,14 +18,14 @@ introduction and install steps, see the [README](README.md).
 - [Template injection checks (`validate`)](#template-injection-checks-validate)
 - [GITHUB_TOKEN permissions (`validate`)](#github_token-permissions-validate)
 - [Dangerous triggers (`pull_request_target`, `workflow_run`)](#dangerous-triggers-pull_request_target-workflow_run)
-- [Pipeline contracts (`validate --contract`)](#pipeline-contracts-validate---contract)
+- [Governance policies (`validate --contract`)](#governance-policies-validate---contract)
   - [Supply-chain pinning](#supply-chain-pinning)
   - [Requiring a lockfile](#requiring-a-lockfile)
   - [Permissions policy](#permissions-policy)
   - [Forbidding triggers](#forbidding-triggers)
   - [Advisory severity threshold](#advisory-severity-threshold)
-  - [Contracts from another repository](#contracts-from-another-repository)
-  - [Contract limitations (v1 scope)](#contract-limitations-v1-scope)
+  - [Governance policies from another repository](#governance-policies-from-another-repository)
+  - [Governance policy limitations (v1 scope)](#governance-policy-limitations-v1-scope)
 - [Machine-readable output (`--format`)](#machine-readable-output---format)
 - [Action inventory and drift (`secureci inventory`)](#action-inventory-and-drift-secureci-inventory)
   - [Drift against `secureci.lock`](#drift-against-securecilock)
@@ -66,7 +66,7 @@ introduction and install steps, see the [README](README.md).
 
 `run` **executes** the workflow (one container per job by default). To check a
 workflow without running anything, use [`validate`](#machine-readable-output---format)
-(static syntax, expression, template-injection, trigger and contract checks) or `run --dry-run` (simulate, showing
+(static syntax, expression, template-injection, trigger and policy checks) or `run --dry-run` (simulate, showing
 what would run). `run` prints a one-line reminder of these alternatives when it
 starts.
 
@@ -78,7 +78,7 @@ secureci run .github/workflows/ci.yml --job build
 secureci run .github/workflows/test.yml --job test --matrix node:20 --matrix os:ubuntu-latest
 secureci run .github/workflows/ci.yml --profile dev  # apply a profile from secureci.yml
 
-# Validate (optionally against a pipeline contract), human or machine output
+# Validate (optionally against a governance policy), human or machine output
 secureci validate .github/workflows/ci.yml
 secureci validate .github/workflows/deploy.yml --contract contracts/standard.yml
 secureci validate .github/workflows/ci.yml --format json
@@ -375,7 +375,7 @@ Limitations: data that reaches a script indirectly (for example an untrusted val
 
 ## GITHUB_TOKEN permissions (`validate`)
 
-Every job gets a `GITHUB_TOKEN`. Without a `permissions:` block it gets the repository's (or organization's) default permissions, which on many repositories is read/write on every scope. `secureci validate` flags workflows that leave the token broader than it needs to be. These findings are **warnings** (rule `secureci/permissions` in SARIF): they're reported, but validation still passes. A [contract](#permissions-policy) can make them errors (since v0.6.0).
+Every job gets a `GITHUB_TOKEN`. Without a `permissions:` block it gets the repository's (or organization's) default permissions, which on many repositories is read/write on every scope. `secureci validate` flags workflows that leave the token broader than it needs to be. These findings are **warnings** (rule `secureci/permissions` in SARIF): they're reported, but validation still passes. A [policy](#permissions-policy) can make them errors (since v0.6.0).
 
 | Finding                        | Reported at             | When                                                                                                                                                           |
 | ------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -491,11 +491,11 @@ checkout` in a `run:` step is not), the untrusted ref must appear directly in
 action run after the checkout is not treated as executing it, `environment:`
 protection rules are not recognized as a gate, and jobs that call a reusable
 workflow are not inspected. To forbid these triggers outright, use
-[`forbidden-triggers`](#forbidding-triggers) in a pipeline contract.
+[`forbidden-triggers`](#forbidding-triggers) in a governance policy.
 
-## Pipeline contracts (`validate --contract`)
+## Governance policies (`validate --contract`)
 
-In organizations with a central repo of reusable workflows/actions, a platform team can define a minimum pipeline standard — required actions, forbidden actions, and (optionally) the order required actions must run in — and have SecureCI check a caller's workflow against it.
+A governance policy is how an organization enforces one pipeline standard across its repositories. A platform team writes it once (required actions, forbidden actions, and optionally the order required actions must run in) and SecureCI checks each workflow against it. The policy is a YAML file passed with `--contract`; the flag, the Action's `contract` input and the SARIF rule `secureci/contract` keep that name.
 
 ```yaml
 # contracts/platform-standard.yml
@@ -526,11 +526,11 @@ If the caller's workflow calls `org/deploy` before `org/security-scan` (or uses 
 - `uses:` steps in the workflow are checked, **including those inside local composite actions** (`uses: ./path`) **and local reusable workflows** (`jobs.<id>.uses: ./path.yml`), resolved recursively from the repository root, so wrapping an action doesn't hide it. With `--contract-recurse all`, **remote** composite actions and reusable workflows (`org/repo/...@ref`) are downloaded (through the action cache) and inspected too; one that can't be fetched is a warning. `--contract-recurse none` checks only the workflow file itself. The default, `local`, stays offline. Error paths show the call path, e.g. `jobs.release > ./.github/workflows/release.yml > jobs.ship.steps[0]`. Cycles and nesting deeper than 10 levels are errors; a local reference that can't be found is a warning.
 - Ordering follows what GitHub guarantees: steps of a job run in order (a composite action's steps in place of its `uses:` step), and a job runs after every job it needs, directly or transitively (a reusable-workflow call's jobs run after the call's own `needs:`). Two required actions in jobs with **no `needs:` relationship** may run in parallel, so neither counts as "after" the other: that's an ordering error, whatever the jobs' order in the YAML.
 - `ordering: relative` (default): required actions must appear in that relative order, with any other steps allowed in between. `ordering: strict`: required actions must run back-to-back, with no other step in between; across jobs, only the last step of a job followed by the first step of a job that directly needs it counts.
-- A missing required action, a required action below `min-version`, an ordering violation, or any forbidden-action match is an **error** (validation fails). A required action whose version can't be compared (e.g. pinned to a branch or SHA) is a **warning**. Ordering is checked for every required action that is present, including one below `min-version` (its first occurrence is used), and errors name the contract's own `required[N]` entry.
+- A missing required action, a required action below `min-version`, an ordering violation, or any forbidden-action match is an **error** (validation fails). A required action whose version can't be compared (e.g. pinned to a branch or SHA) is a **warning**. Ordering is checked for every required action that is present, including one below `min-version` (its first occurrence is used), and errors name the policy's own `required[N]` entry.
 
 ### Supply-chain pinning
 
-A contract can require that every remote action is pinned to a full commit SHA and restrict which owners may be used — enforced across the same flattened sequence, so a tag or an unlisted owner can't hide inside a composite action or reusable workflow:
+A governance policy can require that every remote action is pinned to a full commit SHA and restrict which owners may be used — enforced across the same flattened sequence, so a tag or an unlisted owner can't hide inside a composite action or reusable workflow:
 
 ```yaml
 pins:
@@ -548,7 +548,7 @@ To fix unpinned actions, run [`secureci pin --contract <file>`](#pin-actions-to-
 
 ### Requiring a lockfile
 
-A contract can require every repository to commit a lockfile that covers what its workflows use (since v0.5.0):
+A governance policy can require every repository to commit a lockfile that covers what its workflows use (since v0.5.0):
 
 ```yaml
 lockfile:
@@ -559,11 +559,11 @@ lockfile:
 - **Every remote action and reusable workflow** in the flattened sequence must be listed in it. With `--contract-recurse all`, that includes the actions inside remote composite actions and reusable workflows. Each missing reference is an **error** at its call path. The `owner/repo` part is matched case-insensitively.
 - **This check runs offline.** It confirms the lock covers the workflow; whether each locked commit still matches is `secureci inventory --check` (or `inventory: check` in the GitHub Action).
 
-`--contract` runs the normal syntax validation too, and currently applies to workflow files only (not standalone actions, since the contract is about a job/step sequence). Passing `--contract` against an action file fails with a clear error.
+`--contract` runs the normal syntax validation too, and currently applies to workflow files only (not standalone actions, since the policy is about a job/step sequence). Passing `--contract` against an action file fails with a clear error.
 
 ### Permissions policy
 
-A contract can turn the [GITHUB_TOKEN permissions](#github_token-permissions-validate) checks into a policy whose violations are **errors** (since v0.6.0):
+A governance policy can turn the [GITHUB_TOKEN permissions](#github_token-permissions-validate) checks into rules whose violations are **errors** (since v0.6.0):
 
 ```yaml
 permissions:
@@ -575,13 +575,13 @@ permissions:
 - **`required: true`**: a workflow without a top-level `permissions:` block in which any job also has none is an **error** at `permissions`, naming the jobs. Declaring permissions on every job satisfies it too.
 - **`max`**: a ceiling for the workflow's top-level `permissions:`. Each scope there must be at or below its level in `max`, and **scopes not listed in `max` are capped at `none`**. A scope above the ceiling is an **error** at `permissions.<scope>`. `read-all` and `write-all` at the top level are errors unless `max` allows that level for every scope. Job-level permissions are not capped, so write scopes go on the jobs that need them. A workflow with no top-level block, where any job relies on the default token, is also an error, since that token isn't held to the ceiling.
 - **Workflows whose only trigger is `workflow_call`** need no top-level block for either option, as above. A top-level block they do declare is still held to `max`.
-- When the contract turns a warning into an error, only the error is reported. Write scopes and `write-all` that the contract doesn't cover stay warnings.
+- When the policy turns a warning into an error, only the error is reported. Write scopes and `write-all` that the policy doesn't cover stay warnings.
 - Only the validated workflow file is checked, not the reusable workflows it calls; validate those files too (the [GitHub Action](#use-in-ci-github-action) validates every file in `.github/workflows` by default).
-- The contract file is checked strictly: `permissions` accepts only `required` (`true` or `false`) and `max`, and `max` takes GitHub's scope names (`actions`, `artifact-metadata`, `attestations`, `checks`, `contents`, `deployments`, `discussions`, `id-token`, `issues`, `models`, `packages`, `pages`, `pull-requests`, `repository-projects`, `security-events`, `statuses`) with the values `read`, `write` or `none`. Anything else fails with an error naming the key.
+- The policy file is checked strictly: `permissions` accepts only `required` (`true` or `false`) and `max`, and `max` takes GitHub's scope names (`actions`, `artifact-metadata`, `attestations`, `checks`, `contents`, `deployments`, `discussions`, `id-token`, `issues`, `models`, `packages`, `pages`, `pull-requests`, `repository-projects`, `security-events`, `statuses`) with the values `read`, `write` or `none`. Anything else fails with an error naming the key.
 
 ### Forbidding triggers
 
-A contract can forbid events outright, whatever the workflow does with them (since v0.6.0):
+A governance policy can forbid events outright, whatever the workflow does with them (since v0.6.0):
 
 ```yaml
 forbidden-triggers:
@@ -596,18 +596,18 @@ calls runs under the caller's event. The value must be a list of strings.
 
 ### Advisory severity threshold
 
-`secureci validate` flags actions with [known security advisories](#known-security-advisories). By default, critical and high advisories are errors and medium and low ones are warnings. A contract can move that line (since v0.6.0):
+`secureci validate` flags actions with [known security advisories](#known-security-advisories). By default, critical and high advisories are errors and medium and low ones are warnings. A governance policy can move that line (since v0.6.0):
 
 ```yaml
 advisories:
   fail-on: medium # critical | high (default) | medium | low
 ```
 
-Findings at or above `fail-on` become errors and the rest warnings. Any other value is a contract error.
+Findings at or above `fail-on` become errors and the rest warnings. Any other value is a policy error.
 
-### Contracts from another repository
+### Governance policies from another repository
 
-A platform team can keep one contract in a central repository and have every repo check against it. Pass `--contract` the same `owner/repo/path@ref` form as a remote reusable workflow (since v0.4.0):
+A platform team can keep one governance policy in a governance repo and enforce it on every repository. Pass `--contract` the same `owner/repo/path@ref` form as a remote reusable workflow (since v0.4.0):
 
 ```bash
 secureci validate .github/workflows/deploy.yml \
@@ -615,11 +615,11 @@ secureci validate .github/workflows/deploy.yml \
 ```
 
 - **A local file always wins.** If the value names a file that exists, it is read from disk.
-- **Pin to a commit SHA.** A moving ref (`@main`, `@v1`) still works but prints a warning, because the contract's owner can then change the standard without any change in your repository.
+- **Pin to a commit SHA.** A moving ref (`@main`, `@v1`) still works but prints a warning, because the policy's owner can then change the standard without any change in your repository.
 - **The version used is recorded.** Text output logs the commit; `--format json` adds a top-level `contract` object and SARIF adds it under `runs[0].properties.contract` (`source`, `ref`, `commit`, `pinned`), so audit evidence shows exactly which version of the standard was enforced.
 - **Private repositories** need a token that can read them: `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth login` locally. In the GitHub Action, the default `github.token` can't read other private repositories, so pass a PAT or GitHub App token through the `github-token` input. Downloads use the same cache as remote actions, and GitHub Enterprise Server via `GITHUB_SERVER_URL`.
 
-### Contract limitations (v1 scope)
+### Governance policy limitations (v1 scope)
 
 - Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched.
 - **`strategy.matrix` jobs** are checked once against the job's `steps:` as authored, not once per combination: `uses:` can't contain expressions, so a matrix can only change _whether_ steps run (via `if:`), not which actions they use.
@@ -633,7 +633,7 @@ secureci validate .github/workflows/deploy.yml \
   - A workflow with `on: workflow_call` runs with its caller's event, so `github.event_name` is unknown there.
   - A forbidden action counts even under an `if:` that can't be true, since triggers change.
 - **Action references** are matched as exact strings against `uses:` (minus any `@version` suffix) — this covers the common `owner/repo` or `owner/repo/path` marketplace-action form, as well as local paths (`./.github/actions/foo`, matched with no version). `docker://image` references are matched as-is (the whole string, including `docker://`) and have no version-pin concept.
-- The `owner/repo` part of an action reference is matched **case-insensitively**, as GitHub resolves it (`Org/Action` matches a contract entry for `org/action`). A path inside the repo (`owner/repo/Path`), local paths and `docker://` references (whose tags are case-sensitive) are matched exactly.
+- The `owner/repo` part of an action reference is matched **case-insensitively**, as GitHub resolves it (`Org/Action` matches a policy entry for `org/action`). A path inside the repo (`owner/repo/Path`), local paths and `docker://` references (whose tags are case-sensitive) are matched exactly.
 
 ## Machine-readable output (`--format`)
 
@@ -741,7 +741,7 @@ secureci pin --update-lock                    # then rewrite ./secureci.lock fro
 Each change is printed as `file:line owner/repo@v4 -> <sha12> (v4)`, followed by a count.
 
 - **What is pinned:** step `uses:` in workflows and in local composite actions, and reusable-workflow calls (`jobs.<id>.uses: owner/repo/.github/workflows/x.yml@v1`).
-- **What is left alone:** local (`./`) and `docker://` references, references already pinned to a 40-character SHA, and, with `--contract`, the owners and actions its [`pins.allow`](#supply-chain-pinning) lists. These are matched the way the contract check matches them (an owner, or the exact action name), so `validate --contract` passes afterwards.
+- **What is left alone:** local (`./`) and `docker://` references, references already pinned to a 40-character SHA, and, with `--contract`, the owners and actions its [`pins.allow`](#supply-chain-pinning) lists. These are matched the way the policy check matches them (an owner, or the exact action name), so `validate --contract` passes afterwards.
 - **Formatting is kept.** Files are edited in place, never re-serialised: only the value (keeping its single or double quotes) and its trailing comment change. Blank lines, other comments, key order and `- uses:` list items stay as they are. Running `pin` again changes nothing.
 - **Comments:** with no comment, `# v4` is added. An old version comment (`# v3`, `# v3.2.1`, `# tag=v3`) is replaced, keeping any words after it. Any other comment is kept after the tag (`# v4 - needed for the audit`). When several references share one line (a flow sequence), no comment is added.
 - **Resolution** is the same as `inventory`'s: `git ls-remote`, or the GitHub API when a token is available (`GITHUB_TOKEN`, `GH_TOKEN` or `gh auth token`). Each distinct reference is looked up once. `--offline` uses only the commits recorded in the action cache by earlier `run` or `inventory` runs. For a branch (`@main`) that is the last commit seen, not necessarily the current one.
@@ -792,7 +792,7 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 - **How the version is found.** A full release tag (`v45.0.7`) is compared as is. A SHA pin, or a moving tag such as `v4`, is mapped to the most specific release tag (`x.y.z`) at the same commit, using `git ls-remote --tags`. Tags are only listed for a repository that has advisories. The version is then compared with each advisory's affected range, such as `< 46.0.1` or `>= 1.0, < 2.3.4`.
 - **Moving tags that can't be mapped.** If tags can't be listed (offline, or the repository can't be read anonymously), `v4` is compared as `4.0.0`, its lowest possible release. A match is reported as **may be affected**, always as a warning, never an error, because the release the tag points at isn't known. Pin a release tag or commit to check it exactly. An affected range that can't be read is reported the same way.
 - **Unknown versions.** A commit that isn't at any release tag, or a branch, has no version to compare. If its repository has advisories, an info line names them as an `unknown version`. It isn't counted as a finding.
-- **Severity.** In `validate`, findings use the rule `secureci/vulnerable-action`. Critical and high advisories are errors that fail validation. Medium, low and unrated ones are warnings. A contract can change the threshold with [`advisories: fail-on`](#advisory-severity-threshold). `inventory` reports findings (errors and warnings in text, an `advisories` array in `--dry-run` JSON), but they don't change its exit code. Use `validate` to gate on them.
+- **Severity.** In `validate`, findings use the rule `secureci/vulnerable-action`. Critical and high advisories are errors that fail validation. Medium, low and unrated ones are warnings. A governance policy can change the threshold with [`advisories: fail-on`](#advisory-severity-threshold). `inventory` reports findings (errors and warnings in text, an `advisories` array in `--dry-run` JSON), but they don't change its exit code. Use `validate` to gate on them.
 - **`--dry-run` JSON.** Each entry in `advisories` has `uses`, `ghsaId`, `cveId`, `severity`, `summary`, `url`, the affected `range`, `firstPatched`, the `version` compared, `approximate` (the "may be affected" case) and `path`. `advisoryUnknownVersions` lists `{ uses, advisories }` for references whose version couldn't be found.
 
 **Network, rate limits and caching.** Each distinct `owner/repo` is one request to the REST API: `GET /advisories?ecosystem=actions&affects=owner/repo` on `GITHUB_API_URL`, or on GitHub Enterprise Server's API when `GITHUB_SERVER_URL` is set. Requests use `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth token` when one is available. Advisories are public, so they work without a token, but anonymous requests are limited to 60 an hour. The GitHub Action passes its `github-token`. Responses are cached per repository under `~/.secureci/advisories/` for 24 hours. Up to 1,000 advisories for a repository are read: 100 per request, following the API's next-page links on the same host, up to 10 pages (since v1.1.0; up to v1.0.1 only the first 100 were read). If more remain, a warning names the repository, since later advisories weren't checked (since v1.2.0). A lookup whose later page fails isn't cached and is reported like any other API failure.
@@ -802,7 +802,7 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 
 ## Use in CI (GitHub Action)
 
-Run the same checks on pull requests with the bundled composite action. It validates your workflows (optionally against a contract) and, by default, uploads a SARIF report so findings show up inline on the PR via GitHub code scanning. It is listed on GitHub Marketplace as [SecureCI GHA](https://github.com/marketplace/actions/secureci-gha).
+Run the same checks on pull requests with the bundled composite action. It validates your workflows (optionally against a policy) and, by default, uploads a SARIF report so findings show up inline on the PR via GitHub code scanning. It is listed on GitHub Marketplace as [SecureCI GHA](https://github.com/marketplace/actions/secureci-gha).
 
 ```yaml
 # .github/workflows/secureci.yml
@@ -831,7 +831,7 @@ jobs:
           # inventory: check                 # also fail when an action tag moved (needs a committed secureci.lock)
 ```
 
-The job fails if any workflow is invalid or violates the contract. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), and `github-token`.
+The job fails if any workflow is invalid or violates the policy. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), and `github-token`.
 
 Reference the action by a [release tag](https://github.com/secure-ci/cli/releases) such as `v1.6.1`. There is no moving major tag (`@v1`, `@v0`), so a ref like that won't resolve. `secureci init workflow` fills in the tag matching your installed CLI. The action runs [`@secureci/cli`](https://www.npmjs.com/package/@secureci/cli) from npm via `npx`; by default it runs the CLI release matching the action's tag (since v0.8.0; up to v0.7.0 it ran `latest`); set the `version` input to run another one.
 
@@ -841,7 +841,7 @@ Reference the action by a [release tag](https://github.com/secure-ci/cli/release
 
 ```bash
 secureci init workflow                                   # SARIF upload on (default)
-secureci init workflow --contract contracts/standard.yml # also check a pipeline contract
+secureci init workflow --contract contracts/standard.yml # also enforce a governance policy
 secureci init workflow --no-upload                        # keep contents: read only, no code-scanning upload
 secureci init workflow --output .github/workflows/ci-security.yml
 secureci init workflow --no-pin                           # keep tag refs (actions/checkout@v4)
@@ -858,10 +858,10 @@ Auditors and assessors increasingly treat the CI pipeline as part of the softwar
 
 | Artifact                                          | Where it comes from                                                   | What it shows                                                                |
 | ------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Pipeline contract (e.g. `contracts/standard.yml`) | You write it; commit it                                               | Your pipeline standard, written down and versioned                           |
+| Governance policy (e.g. `contracts/standard.yml`) | You write it; commit it                                               | Your pipeline standard, written down and versioned                           |
 | `secureci.lock`                                   | `secureci inventory`                                                  | An inventory of every third-party action and the commit each tag resolved to |
 | `secureci.lock` history                           | `git log -p secureci.lock`                                            | When each action was added or changed, and in which commit                   |
-| SARIF / JSON report                               | `secureci validate --format sarif\|json`                              | The result of the contract check for a given commit                          |
+| SARIF / JSON report                               | `secureci validate --format sarif\|json`                              | The result of the policy check for a given commit                            |
 | Required check on pull requests                   | The [GitHub Action](#use-in-ci-github-action) with `inventory: check` | Non-conforming or drifted workflows cannot merge                             |
 
 To keep a report per run, turn on the action's drift check and upload the report as a build artifact:
@@ -907,18 +907,18 @@ application code is never downloaded), runs
 the clone. Archived repositories are skipped, and so are forks unless you pass
 `--include-forks`.
 
-| Option              | What it does                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `--repos <file>`    | Scan only these repositories: one `name` or `owner/name` per line, `#` comments allowed          |
-| `--out <dir>`       | Output directory (default `./secureci-org-scan-<org>`; the archive is `<dir>.tar.gz`)            |
-| `--contract <file>` | Also check every workflow against a [pipeline contract](#pipeline-contracts-validate---contract) |
-| `--include-forks`   | Also scan forked repositories                                                                    |
-| `--print-script`    | Print the script and exit                                                                        |
+| Option              | What it does                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `--repos <file>`    | Scan only these repositories: one `name` or `owner/name` per line, `#` comments allowed           |
+| `--out <dir>`       | Output directory (default `./secureci-org-scan-<org>`; the archive is `<dir>.tar.gz`)             |
+| `--contract <file>` | Also check every workflow against a [governance policy](#governance-policies-validate---contract) |
+| `--include-forks`   | Also scan forked repositories                                                                     |
+| `--print-script`    | Print the script and exit                                                                         |
 
 The output directory holds:
 
 - `manifest.json`: the org, server, time, CLI and script versions, the
-  contract (if any), and each repository's status (`scanned`, `no-workflows`
+  policy (if any), and each repository's status (`scanned`, `no-workflows`
   or `clone-failed`) and workflow count;
 - `repos/<owner>__<name>/validate.json` and
   `repos/<owner>__<name>/inventory/<workflow>.json`;
@@ -1217,7 +1217,7 @@ several give `{ valid, files: [...] }`, and each error has `path`,
 
 ```ts
 const report = await validate(files, {
-  // Optional: a pipeline contract's YAML, and what to record about it.
+  // Optional: a governance policy's YAML, and what to record about it.
   contract: { source: 'org/policy/contract.yml@v1', content: contractYaml },
   // 'local' (default) or 'none'. Remote actions are not fetched.
   contractRecurse: 'local',
@@ -1231,17 +1231,17 @@ if (!report.valid) {
 
 The checks are the ones `validate` runs: structure, `if:` expressions,
 template injection, `GITHUB_TOKEN` permissions, dangerous triggers (with
-`# secureci-allow` comments), then the contract (its `lockfile.required`
+`# secureci-allow` comments), then the policy (its `lockfile.required`
 looks for `secureci.lock` or `.github/workflows/actions.lock` in `files`),
-then advisories. A contract that can't be parsed, or a path that isn't in
+then advisories. A governance policy that can't be parsed, or a path that isn't in
 `files`, is a `root` error on that file, as on the command line. The library
-doesn't resolve a contract given as `owner/repo/path@ref`: fetch it yourself
+doesn't resolve a policy given as `owner/repo/path@ref`: fetch it yourself
 and pass its text, with `ref` and `commit` if you want them in the report.
 
 `advisories` is an object with `check(targets)`, returning an
 `AdvisoryReport` (`findings`, `unknownVersions`, `unchecked`, `stale`). Each
 finding becomes a `secureci/vulnerable-action` error or warning, using the
-contract's `advisories.fail-on` threshold (default `high`).
+policy's `advisories.fail-on` threshold (default `high`).
 
 ### Inventory and lockfiles
 

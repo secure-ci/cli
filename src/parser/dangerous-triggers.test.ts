@@ -480,7 +480,7 @@ describe('forbiddenTriggerErrors', () => {
         severity: 'error',
         rule: 'secureci/contract',
         message:
-          'Trigger "pull_request_target" is forbidden by the pipeline contract (forbidden-triggers)'
+          'Trigger "pull_request_target" is forbidden by the governance policy (forbidden-triggers)'
       }
     ]);
   });

@@ -70,7 +70,7 @@ Options:
   --repos <file>     scan only these repositories: one per line, "name" or
                      "owner/name"; blank lines and # comments are ignored
   --out <dir>        output directory (default: ./secureci-org-scan-<org>)
-  --contract <file>  also check workflows against this pipeline contract
+  --contract <file>  also check workflows against this governance policy
                      (a local file, or owner/repo/path@ref)
   --include-forks    also scan forked repositories
   -h, --help         show this help
