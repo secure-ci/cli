@@ -1,4 +1,5 @@
 import { parseWorkflow, parseAction, parseFile } from './workflow-parser';
+import { parseDependency } from '../core/workflow-parser';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -193,5 +194,32 @@ describe('Workflow Parser', () => {
 
       fs.unlinkSync(invalidPath);
     });
+  });
+});
+
+describe('parseDependency', () => {
+  const read = (text: string) => ({
+    read: (p: string) => (p === 'f.yml' ? text : undefined)
+  });
+
+  it('accepts an action with only runs, and a workflow with only jobs', () => {
+    expect(
+      parseDependency('f.yml', read('runs:\n  using: node20\n')).type
+    ).toBe('action');
+    expect(
+      parseDependency('f.yml', read('jobs:\n  a:\n    runs-on: x\n')).type
+    ).toBe('workflow');
+  });
+
+  it('rejects a missing file, a scalar and a file with neither key', () => {
+    expect(() => parseDependency('gone.yml', read(''))).toThrow(
+      /File not found/
+    );
+    expect(() => parseDependency('f.yml', read('just text'))).toThrow(
+      /Not a workflow or action/
+    );
+    expect(() => parseDependency('f.yml', read('name: x\n'))).toThrow(
+      /Unable to determine file type/
+    );
   });
 });
