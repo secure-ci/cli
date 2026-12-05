@@ -48,8 +48,20 @@ export type {
 export {
   parseSecureciLockfile,
   parseGitHubLockfile,
-  serializeSecureciLockfile
+  serializeSecureciLockfile,
+  compareLockfiles
 } from './github-lockfile';
+export type { LockMismatch } from './github-lockfile';
+// Internal, unreleased (for the SecureCI GitHub App); not in DOCS.md yet.
+export { parsePipelineContractText } from './core/pipeline-contract-parser';
+export {
+  setContract,
+  secureciSteps,
+  sameContractReference
+} from './core/contract-wiring';
+export type { SetContractResult } from './core/contract-wiring';
+export { renderInitWorkflow } from './init';
+export type { InitWorkflowOptions } from './init';
 export { pinContent, applyEdits } from './pin';
 export type { PinResult, PinChange, PinProblem, Edit } from './pin';
 export { parseActionSpec, updateContent, latestTag } from './update';

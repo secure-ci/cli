@@ -1220,6 +1220,11 @@ describe('secureci commands', () => {
     expect(inv.actions[0].resolvedSha).toBe(
       '2222222222222222222222222222222222222222'
     );
+    // Offline, no advisory lookup was made: each repository is listed as
+    // unchecked, with the reason.
+    expect(
+      inv.advisoryUnchecked.map((u: { repo: string }) => u.repo).sort()
+    ).toEqual(['org/deploy', 'org/scan']);
     const lock = path.join(dir, 'secureci.lock');
     expect(fs.existsSync(lock)).toBe(false);
 
@@ -2630,6 +2635,92 @@ describe('secureci commands', () => {
       expect(content).toContain(`uses: secure-ci/cli@${cli} # v${version}\n`);
       expect(run(['validate', out], dir, env).status).toBe(0);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('upload (internal) sends validate and inventory to the App with an OIDC token', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-upload-cli-'));
+    const wfDir = path.join(dir, '.github', 'workflows');
+    fs.mkdirSync(wfDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wfDir, 'ci.yml'),
+      [
+        'name: CI',
+        'on: push',
+        'jobs:',
+        '  a:',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        `      - uses: org/scan@${'1'.repeat(40)}`
+      ].join('\n')
+    );
+    // One fake server plays GitHub's OIDC issuer and the App.
+    const seen: Array<{ url?: string; auth?: string; body: string }> = [];
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        seen.push({ url: req.url, auth: req.headers.authorization, body });
+        if (req.url?.startsWith('/token')) {
+          res.writeHead(200);
+          res.end(JSON.stringify({ value: 'oidc-token' }));
+          return;
+        }
+        res.writeHead(req.url === '/runner/uploads' ? 202 : 404);
+        res.end('{}');
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const env = {
+      ...process.env,
+      HOME: path.join(dir, 'home'),
+      ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/token?api-version=2.0`,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+      GITHUB_SHA: 'c'.repeat(40),
+      no_proxy: '127.0.0.1,localhost',
+      NO_PROXY: '127.0.0.1,localhost'
+    };
+    try {
+      const result = await new Promise<{ status: number; out: string }>(
+        (resolve) => {
+          execFile(
+            'node',
+            [cliPath, 'upload', '--url', base],
+            { cwd: dir, env, encoding: 'utf-8' },
+            (error, stdout, stderr) =>
+              resolve({
+                status: error ? ((error as { code?: number }).code ?? 1) : 0,
+                out: stdout + stderr
+              })
+          );
+        }
+      );
+      expect(result.status).toBe(0);
+      const token = seen.find((r) => r.url?.startsWith('/token'));
+      expect(token?.auth).toBe('Bearer request-token');
+      expect(token?.url).toContain(`audience=${encodeURIComponent(base)}`);
+      const upload = seen.find((r) => r.url === '/runner/uploads');
+      expect(upload?.auth).toBe('Bearer oidc-token');
+      const body = JSON.parse(upload?.body ?? '{}');
+      expect(body).toMatchObject({
+        version: 1,
+        commit: 'c'.repeat(40),
+        workflows: ['.github/workflows/ci.yml']
+      });
+      // One file: validate prints its flat report, which the App accepts.
+      expect(body.validate).toMatchObject({ file: '.github/workflows/ci.yml' });
+      expect(
+        body.inventory['.github/workflows/ci.yml'].actions.map(
+          (a: { uses: string }) => a.uses
+        )
+      ).toEqual([`org/scan@${'1'.repeat(40)}`]);
+      // Hidden from help while it is internal.
+      expect(run(['--help']).stdout).not.toContain('upload');
+    } finally {
+      server.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

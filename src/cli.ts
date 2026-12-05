@@ -87,6 +87,7 @@ import {
 } from './project-config';
 import { parseParallel } from './runner/scheduler';
 import { readVersion } from './version';
+import { runUpload } from './upload';
 import { runOrgScan } from './org-scan';
 import { ORG_SCAN_SCRIPT } from './org-scan-script';
 import { isSea } from './runner/node-binary';
@@ -587,6 +588,64 @@ initCommand
     }
   );
 
+// Internal and unreleased: sends results to the SecureCI GitHub App from a
+// customer's own runner (see src/upload.ts). Hidden from --help until the
+// App ships.
+program
+  .command('upload', { hidden: true })
+  .argument(
+    '[file...]',
+    'Workflow files (default: every file in .github/workflows)'
+  )
+  .requiredOption(
+    '--url <origin>',
+    'The SecureCI App origin to send results to'
+  )
+  .action(async (files: string[], options: { url: string }) => {
+    const workflows = (files.length > 0 ? files : defaultWorkflowFiles()).map(
+      (file) =>
+        path
+          .relative(process.cwd(), path.resolve(file))
+          .split(path.sep)
+          .join('/')
+    );
+    workflows.forEach(requireFile);
+    try {
+      const result = await runUpload({
+        url: options.url,
+        workflows,
+        cliVersion: readVersion(),
+        env: process.env,
+        run: runSelf,
+        fetch: (url, init) => fetch(url, init)
+      });
+      logger.success(
+        `Sent results for ${workflows.length} workflow(s) to SecureCI (${result.status})`
+      );
+    } catch (error) {
+      logger.error(error instanceof Error ? error.message : 'Unknown error');
+      process.exit(1);
+    }
+  });
+
+/** Run this CLI as a child process: stdout captured, stderr shown. */
+function runSelf(args: string[]): Promise<{ code: number; stdout: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [process.argv[1] as string, ...args],
+      {
+        stdio: ['ignore', 'pipe', 'inherit']
+      }
+    );
+    let stdout = '';
+    child.stdout.setEncoding('utf-8');
+    child.stdout.on('data', (chunk: string) => (stdout += chunk));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code: code ?? 1, stdout }));
+  });
+}
+
 function defaultWorkflowFiles(): string[] {
   const dir = path.join(process.cwd(), '.github', 'workflows');
   if (!fs.existsSync(dir)) return [];
@@ -843,7 +902,10 @@ async function runInventory(
         {
           actions,
           advisories: advisoryReport.findings,
-          advisoryUnknownVersions: advisoryReport.unknownVersions
+          advisoryUnknownVersions: advisoryReport.unknownVersions,
+          // Internal (for `secureci upload`): repositories whose advisories
+          // couldn't be checked, so a clean list isn't read as complete.
+          advisoryUnchecked: advisoryReport.unchecked
         },
         null,
         2

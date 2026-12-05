@@ -257,6 +257,26 @@ describe('addTransitive', () => {
     expect(warnings[0]).toMatch(/org\/gone@9+.*not listed/);
   });
 
+  it('follows a remote action.yml with no name or description', async () => {
+    // GitHub runs an action without them; only `runs` matters here.
+    const files: Record<string, string> = {
+      [`org/bare@${sha('1')}`]: repoFile('bare', 'action.yml', {
+        runs: { using: 'composite', steps: [{ uses: `org/leaf@${sha('2')}` }] }
+      })
+    };
+    const wf = workflow(root, {
+      a: { 'runs-on': 'x', steps: [{ uses: `org/bare@${sha('1')}` }] }
+    });
+    const warnings: string[] = [];
+    const inv = await workflowInventory(wf);
+    const all = await addTransitive(inv.actions, {
+      fetch: async (u) => files[u] ?? null,
+      warn: (m) => warnings.push(m)
+    });
+    expect(all.map((a) => a.uses)).toContain(`org/leaf@${sha('2')}`);
+    expect(warnings.filter((w) => w.includes('org/bare'))).toEqual([]);
+  });
+
   it('stops at a cycle', async () => {
     const files: Record<string, string> = {
       [`org/a@${sha('a')}`]: repoFile(

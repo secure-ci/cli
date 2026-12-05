@@ -108,3 +108,36 @@ export function parseFile(
     );
   }
 }
+
+/**
+ * Parse a downloaded action or reusable workflow for the references it
+ * uses. Lenient where GitHub is: an `action.yml` needs only `runs` and a
+ * workflow only `jobs`, so a missing `name` or `description` (which
+ * `parseFile` rejects, as `validate` should) doesn't hide its
+ * dependencies.
+ */
+export function parseDependency(
+  filePath: string,
+  files: FileSource
+): ParsedWorkflow | ParsedAction {
+  const content = files.read(filePath);
+  if (content === undefined) {
+    throw new Error(`File not found: ${filePath}`);
+  }
+  const parsed: unknown = YAML.parse(content);
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new Error('Not a workflow or action');
+  }
+  const keys = parsed as Record<string, unknown>;
+  // The typed shapes say name (and description) are required; callers of
+  // this function read only jobs/runs and the steps under them.
+  if (typeof keys.jobs === 'object' && keys.jobs !== null) {
+    return { type: 'workflow', file: parsed as WorkflowFile, path: filePath };
+  }
+  if (typeof keys.runs === 'object' && keys.runs !== null) {
+    return { type: 'action', file: parsed as ActionFile, path: filePath };
+  }
+  throw new Error(
+    'Unable to determine file type. Must be either a workflow (with jobs) or action (with runs)'
+  );
+}

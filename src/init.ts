@@ -14,6 +14,18 @@ export interface InitWorkflowOptions {
    * code scanning must be enabled for the repository.
    */
   upload?: boolean;
+  /**
+   * Internal: also fail when an action drifts from `secureci.lock` (the
+   * action's `inventory: check` input).
+   */
+  inventoryCheck?: boolean;
+  /**
+   * Internal, unreleased: the SecureCI App origin to send results to from
+   * this repository's own runner (`secureci upload`). Adds push, daily and
+   * manual triggers and a default-branch job with `id-token: write`; the
+   * pull request check keeps running on pull requests only.
+   */
+  runnerUpload?: string;
 }
 
 /**
@@ -30,6 +42,10 @@ export interface InitWorkflowOptions {
 export function renderInitWorkflow(options: InitWorkflowOptions): string {
   const upload = options.upload !== false;
   const contract = options.contract?.trim();
+  const runner = options.runnerUpload?.trim();
+  if (runner !== undefined && !/^https?:\/\/[A-Za-z0-9.:-]+$/.test(runner)) {
+    throw new Error(`Not an App origin URL: ${runner}`);
+  }
 
   const lines = [
     '# Validate GitHub Actions workflows with SecureCI on every pull request.',
@@ -37,13 +53,22 @@ export function renderInitWorkflow(options: InitWorkflowOptions): string {
     'name: SecureCI',
     '',
     'on:',
-    '  - pull_request',
+    ...(runner
+      ? [
+          '  pull_request:',
+          '  push:',
+          '  schedule:',
+          "    - cron: '17 6 * * *'",
+          '  workflow_dispatch:'
+        ]
+      : ['  - pull_request']),
     '',
     'permissions:',
     '  contents: read',
     '',
     'jobs:',
     '  secureci:',
+    ...(runner ? ["    if: github.event_name == 'pull_request'"] : []),
     '    runs-on: ubuntu-latest'
   ];
   // Write scopes belong on the job, not the workflow. Job-level permissions
@@ -74,8 +99,29 @@ export function renderInitWorkflow(options: InitWorkflowOptions): string {
   const withLines: string[] = [];
   if (contract) withLines.push(`          contract: ${yamlScalar(contract)}`);
   if (!upload) withLines.push('          upload-sarif: false');
+  if (options.inventoryCheck) withLines.push('          inventory: check');
   if (withLines.length > 0) {
     lines.push('        with:', ...withLines);
+  }
+
+  if (runner) {
+    // Results go to SecureCI only from the default branch (the App checks
+    // the token's ref too); the OIDC token proves which repository sent them.
+    lines.push(
+      '',
+      '  secureci-upload:',
+      "    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+      '    runs-on: ubuntu-latest',
+      '    permissions:',
+      '      contents: read',
+      '      id-token: write # proves to SecureCI which repository sent the results',
+      '    steps:',
+      '      - uses: actions/checkout@v4',
+      '      - name: Send results to SecureCI',
+      `        run: npx --yes @secureci/cli@${options.version} upload --url ${runner}`,
+      '        env:',
+      '          GITHUB_TOKEN: ${{ github.token }}'
+    );
   }
 
   lines.push('');

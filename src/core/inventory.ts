@@ -1,4 +1,4 @@
-import { parseFile } from './workflow-parser';
+import { parseDependency, parseFile } from './workflow-parser';
 import type { FileSource } from './files';
 import type { ParsedFile, ParsedWorkflow, Step, WorkflowFile } from '../types';
 
@@ -320,7 +320,7 @@ export async function addTransitive(
     const file = await deps.fetch(`${name}@${at}`, action.kind);
     let parsed: ParsedFile | undefined;
     try {
-      parsed = file ? parseFile(file, deps.files) : undefined;
+      parsed = file ? parseDependency(file, deps.files) : undefined;
     } catch {
       parsed = undefined;
     }

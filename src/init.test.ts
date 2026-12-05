@@ -94,3 +94,63 @@ describe('renderInitWorkflow', () => {
     }
   );
 });
+
+describe('renderInitWorkflow internal options', () => {
+  it('turns on the lockfile check with inventoryCheck', () => {
+    const doc = YAML.parse(
+      renderInitWorkflow({ version: '1.2.3', inventoryCheck: true })
+    );
+    expect(doc.jobs.secureci.steps[1].with.inventory).toBe('check');
+    expect(
+      YAML.parse(renderInitWorkflow({ version: '1.2.3' })).jobs.secureci
+        .steps[1].with
+    ).toBeUndefined();
+  });
+
+  it('adds a default-branch upload job with id-token: write for runner mode', () => {
+    const yml = renderInitWorkflow({
+      version: '1.2.3',
+      runnerUpload: 'https://app.example'
+    });
+    const doc = YAML.parse(yml);
+    // Push and a daily run, so results reach the App without a PR.
+    expect(doc.on).toEqual({
+      pull_request: null,
+      push: null,
+      schedule: [{ cron: '17 6 * * *' }],
+      workflow_dispatch: null
+    });
+    // The PR check runs on pull requests only.
+    expect(doc.jobs.secureci.if).toBe("github.event_name == 'pull_request'");
+    const upload = doc.jobs['secureci-upload'];
+    expect(upload.if).toBe(
+      "github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    );
+    expect(upload.permissions).toEqual({
+      contents: 'read',
+      'id-token': 'write'
+    });
+    expect(upload.steps[0].uses).toBe('actions/checkout@v4');
+    expect(upload.steps[1].run).toBe(
+      'npx --yes @secureci/cli@1.2.3 upload --url https://app.example'
+    );
+    expect(upload.steps[1].env).toEqual({
+      GITHUB_TOKEN: '${{ github.token }}'
+    });
+    // The workflow itself passes SecureCI's own checks.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-init-'));
+    const file = path.join(dir, 'secureci.yml');
+    try {
+      fs.writeFileSync(file, yml);
+      expect(validateWorkflow(file)).toEqual({ valid: true, errors: [] });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses an upload URL that would need quoting', () => {
+    expect(() =>
+      renderInitWorkflow({ version: '1.2.3', runnerUpload: 'https://x y' })
+    ).toThrow(/URL/);
+  });
+});
