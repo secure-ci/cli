@@ -1,5 +1,5 @@
 /**
- * `secureci upload` (internal, unreleased): send this repository's results
+ * `secureci upload` (since v1.7.0): send this repository's results
  * to the SecureCI GitHub App when it runs scans on the customer's own
  * runners. Runs `secureci validate --format json` over the workflows and
  * `secureci inventory --dry-run` per workflow, exactly as printed, and

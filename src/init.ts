@@ -15,15 +15,16 @@ export interface InitWorkflowOptions {
    */
   upload?: boolean;
   /**
-   * Internal: also fail when an action drifts from `secureci.lock` (the
-   * action's `inventory: check` input).
+   * Also fail when an action drifts from `secureci.lock` (the action's
+   * `inventory: check` input). Since v1.7.0.
    */
   inventoryCheck?: boolean;
   /**
-   * Internal, unreleased: the SecureCI App origin to send results to from
-   * this repository's own runner (`secureci upload`). Adds push, daily and
-   * manual triggers and a default-branch job with `id-token: write`; the
-   * pull request check keeps running on pull requests only.
+   * The SecureCI GitHub App origin to send results to from this
+   * repository's own runner (the action's `app-url` input, `secureci
+   * upload`). Adds push, daily and manual triggers and a default-branch job
+   * with `id-token: write`; the pull request check keeps running on pull
+   * requests only. Since v1.7.0.
    */
   runnerUpload?: string;
 }
@@ -118,9 +119,9 @@ export function renderInitWorkflow(options: InitWorkflowOptions): string {
       '    steps:',
       '      - uses: actions/checkout@v4',
       '      - name: Send results to SecureCI',
-      `        run: npx --yes @secureci/cli@${options.version} upload --url ${runner}`,
-      '        env:',
-      '          GITHUB_TOKEN: ${{ github.token }}'
+      `        uses: secure-ci/cli@v${options.version}`,
+      '        with:',
+      `          app-url: ${runner}`
     );
   }
 

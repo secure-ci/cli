@@ -131,11 +131,11 @@ describe('renderInitWorkflow internal options', () => {
       'id-token': 'write'
     });
     expect(upload.steps[0].uses).toBe('actions/checkout@v4');
-    expect(upload.steps[1].run).toBe(
-      'npx --yes @secureci/cli@1.2.3 upload --url https://app.example'
-    );
-    expect(upload.steps[1].env).toEqual({
-      GITHUB_TOKEN: '${{ github.token }}'
+    // The action sends the results (its app-url input), at the same release.
+    expect(upload.steps[1]).toEqual({
+      name: 'Send results to SecureCI',
+      uses: 'secure-ci/cli@v1.2.3',
+      with: { 'app-url': 'https://app.example' }
     });
     // The workflow itself passes SecureCI's own checks.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-init-'));

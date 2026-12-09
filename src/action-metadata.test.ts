@@ -25,6 +25,13 @@ describe('action.yml', () => {
     expect(action.inputs.version.default).toBe(pkg.version);
   });
 
+  it('offers an opt-in upload to the SecureCI GitHub App', () => {
+    expect(action.inputs['app-url']).toMatchObject({
+      required: false,
+      default: ''
+    });
+  });
+
   it('offers an opt-in lockfile drift check', () => {
     expect(action.inputs.inventory).toMatchObject({
       required: false,
@@ -72,6 +79,7 @@ describe('action.yml run step', () => {
       path.join(dir, 'bin', 'npx'),
       '#!/usr/bin/env bash\necho "$*" >> "$STUB_LOG"\n' +
         'if [[ "$*" == *" inventory "* ]]; then exit "${STUB_INVENTORY_EXIT:-0}"; fi\n' +
+        'if [[ "$*" == *" upload "* ]]; then exit "${STUB_UPLOAD_EXIT:-0}"; fi\n' +
         // validate writes the report to stdout unless STUB_EMPTY_REPORT is set.
         'if [[ "$*" == *" validate "* && -z "${STUB_EMPTY_REPORT:-}" ]]; then echo "{}"; fi\n',
       { mode: 0o755 }
@@ -97,6 +105,7 @@ describe('action.yml run step', () => {
       SECURECI_OUTPUT: 'secureci-results.sarif',
       SECURECI_VERSION: 'latest',
       SECURECI_INVENTORY: inventory,
+      SECURECI_APP_URL: '',
       ...extraEnv
     };
     fs.rmSync(env.GITHUB_OUTPUT, { force: true });
@@ -137,6 +146,34 @@ describe('action.yml run step', () => {
 
   it('rejects an unknown inventory value', () => {
     expect(() => run('update')).toThrow();
+  });
+
+  it('with app-url, only sends results to the App', () => {
+    const { calls, outputs } = run('', 0, {
+      SECURECI_APP_URL: 'https://app.example'
+    });
+    expect(calls).toEqual([
+      '--yes @secureci/cli@latest upload --url https://app.example .github/workflows/ci.yml'
+    ]);
+    // Nothing to upload to code scanning, and the final step passes.
+    expect(outputs).not.toContain('sarif-ready=true');
+    expect(outputs).toContain('status=0');
+    expect(outputs).toContain('inventory-status=0');
+  });
+
+  it('with app-url, fails the step when the upload fails', () => {
+    expect(() =>
+      run('', 0, {
+        SECURECI_APP_URL: 'https://app.example',
+        STUB_UPLOAD_EXIT: '1'
+      })
+    ).toThrow();
+  });
+
+  it('with app-url, refuses the lockfile check (it runs no checks)', () => {
+    expect(() =>
+      run('check', 0, { SECURECI_APP_URL: 'https://app.example' })
+    ).toThrow();
   });
 
   // The final step fails the job unless both statuses are '0'; an unset

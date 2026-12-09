@@ -36,6 +36,7 @@ introduction and install steps, see the [README](README.md).
 - [Use in CI (GitHub Action)](#use-in-ci-github-action)
   - [Generate the workflow (`secureci init workflow`)](#generate-the-workflow-secureci-init-workflow)
 - [Using output as audit evidence](#using-output-as-audit-evidence)
+- [Send results to the SecureCI GitHub App (`secureci upload`)](#send-results-to-the-secureci-github-app-secureci-upload)
 - [Scan an organisation (`secureci org scan`)](#scan-an-organisation-secureci-org-scan)
 - [Workflow features](#workflow-features)
   - [Conditional execution (`if:`)](#conditional-execution-if)
@@ -96,6 +97,9 @@ secureci update --all                    # every action to its latest release
 # Scan every repository in an organisation, for a SecureCI supply-chain assessment
 secureci org scan my-org           # JSON results + secureci-org-scan-my-org.tar.gz
 secureci org scan --print-script   # print the script it runs, to review it
+
+# Send results to the SecureCI GitHub App from your own runner (runner mode)
+secureci upload --url https://app.secure-ci.dev
 
 # Generate a PR-checks workflow, list workflows, manage config/cache
 secureci init workflow
@@ -653,7 +657,7 @@ secureci inventory --dry-run --offline              # don't resolve over the net
 
 Each entry carries `uses`, `kind`, `owner`, `repo`, `ref`, whether it's `pinned` to a full commit SHA, the `resolvedSha`, and the call `paths` where it appears. Tags and branches are resolved with `git ls-remote` (or the API when a token is available); `--offline` resolves only already-pinned refs.
 
-**Transitive dependencies.** Remote composite actions and remote reusable workflows are downloaded at their resolved commit, and the actions they use are added too, up to 10 levels deep (since v0.5.0). These entries carry `via`: the references that pull them in. Node and Docker actions have no `uses:` to follow. Downloads use the action cache. With `--offline`, only already-cached actions are followed. If one can't be downloaded, a warning names it and the actions it uses are left out.
+**Transitive dependencies.** Remote composite actions and remote reusable workflows are downloaded at their resolved commit, and the actions they use are added too, up to 10 levels deep (since v0.5.0). These entries carry `via`: the references that pull them in. Node and Docker actions have no `uses:` to follow. A downloaded `action.yml` needs only `runs:` (a reusable workflow only `jobs:`), as on GitHub (since v1.7.0; up to v1.6.1 one without `name:` or `description:` was reported as unreadable and its own actions were left out). Downloads use the action cache. With `--offline`, only already-cached actions are followed. If one can't be downloaded, a warning names it and the actions it uses are left out.
 
 **Progress.** Online runs print a notice and then progress to stderr, in four phases: resolving tags, reading actions for the actions they use, checking repositories, and checking [security advisories](#known-security-advisories). In a terminal each phase updates one line in place (`Reading actions [3/12] org/action@v2`); in CI logs it prints one line per item. Stdout stays clean, so `--dry-run` JSON can be piped. `--offline` reads only the cache and shows no progress.
 
@@ -787,7 +791,7 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 - **Moving tags that can't be mapped.** If tags can't be listed (offline, or the repository can't be read anonymously), `v4` is compared as `4.0.0`, its lowest possible release. A match is reported as **may be affected**, always as a warning, never an error, because the release the tag points at isn't known. Pin a release tag or commit to check it exactly. An affected range that can't be read is reported the same way.
 - **Unknown versions.** A commit that isn't at any release tag, or a branch, has no version to compare. If its repository has advisories, an info line names them as an `unknown version`. It isn't counted as a finding.
 - **Severity.** In `validate`, findings use the rule `secureci/vulnerable-action`. Critical and high advisories are errors that fail validation. Medium, low and unrated ones are warnings. A governance policy can change the threshold with [`advisories: fail-on`](#advisory-severity-threshold). `inventory` reports findings (errors and warnings in text, an `advisories` array in `--dry-run` JSON), but they don't change its exit code. Use `validate` to gate on them.
-- **`--dry-run` JSON.** Each entry in `advisories` has `uses`, `ghsaId`, `cveId`, `severity`, `summary`, `url`, the affected `range`, `firstPatched`, the `version` compared, `approximate` (the "may be affected" case) and `path`. `advisoryUnknownVersions` lists `{ uses, advisories }` for references whose version couldn't be found.
+- **`--dry-run` JSON.** Each entry in `advisories` has `uses`, `ghsaId`, `cveId`, `severity`, `summary`, `url`, the affected `range`, `firstPatched`, the `version` compared, `approximate` (the "may be affected" case) and `path`. `advisoryUnknownVersions` lists `{ uses, advisories }` for references whose version couldn't be found. `advisoryUnchecked` lists `{ repo, reason }` for repositories whose advisories couldn't be looked up, so an empty `advisories` list isn't read as a clean result (since v1.7.0).
 
 **Network, rate limits and caching.** Each distinct `owner/repo` is one request to the REST API: `GET /advisories?ecosystem=actions&affects=owner/repo` on `GITHUB_API_URL`, or on GitHub Enterprise Server's API when `GITHUB_SERVER_URL` is set. Requests use `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth token` when one is available. Advisories are public, so they work without a token, but anonymous requests are limited to 60 an hour. The GitHub Action passes its `github-token`. Responses are cached per repository under `~/.secureci/advisories/` for 24 hours. Up to 1,000 advisories for a repository are read: 100 per request, following the API's next-page links on the same host, up to 10 pages (since v1.1.0; up to v1.0.1 only the first 100 were read). If more remain, a warning names the repository, since later advisories weren't checked (since v1.2.0). A lookup whose later page fails isn't cached and is reported like any other API failure.
 
@@ -815,7 +819,7 @@ jobs:
       security-events: write # upload SARIF to code scanning
     steps:
       - uses: actions/checkout@v4
-      - uses: secure-ci/cli@v1.6.1 # a release tag; see below
+      - uses: secure-ci/cli@v1.7.0 # a release tag; see below
         with:
           # all inputs are optional
           contract: contracts/platform-standard.yml
@@ -825,9 +829,9 @@ jobs:
           # inventory: check                 # also fail when an action tag moved (needs a committed secureci.lock)
 ```
 
-The job fails if any workflow is invalid or violates the policy. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), and `github-token`.
+The job fails if any workflow is invalid or violates the policy. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), `github-token`, and `app-url` (send results to the SecureCI GitHub App instead of checking; see [`secureci upload`](#send-results-to-the-secureci-github-app-secureci-upload), since v1.7.0).
 
-Reference the action by a [release tag](https://github.com/secure-ci/cli/releases) such as `v1.6.1`. There is no moving major tag (`@v1`, `@v0`), so a ref like that won't resolve. `secureci init workflow` fills in the tag matching your installed CLI. The action runs [`@secureci/cli`](https://www.npmjs.com/package/@secureci/cli) from npm via `npx`; by default it runs the CLI release matching the action's tag (since v0.8.0; up to v0.7.0 it ran `latest`); set the `version` input to run another one.
+Reference the action by a [release tag](https://github.com/secure-ci/cli/releases) such as `v1.7.0`. There is no moving major tag (`@v1`, `@v0`), so a ref like that won't resolve. `secureci init workflow` fills in the tag matching your installed CLI. The action runs [`@secureci/cli`](https://www.npmjs.com/package/@secureci/cli) from npm via `npx`; by default it runs the CLI release matching the action's tag (since v0.8.0; up to v0.7.0 it ran `latest`); set the `version` input to run another one.
 
 ### Generate the workflow (`secureci init workflow`)
 
@@ -861,7 +865,7 @@ Auditors and assessors increasingly treat the CI pipeline as part of the softwar
 To keep a report per run, turn on the action's drift check and upload the report as a build artifact:
 
 ```yaml
-- uses: secure-ci/cli@v1.6.1 # writes secureci-results.sarif
+- uses: secure-ci/cli@v1.7.0 # writes secureci-results.sarif
   with:
     contract: contracts/standard.yml
     inventory: check # fail on drift against the committed secureci.lock
@@ -874,6 +878,37 @@ To keep a report per run, turn on the action's drift check and upload the report
 ```
 
 These artifacts **support** controls; they don't make you compliant on their own. Which controls they help with in PCI DSS, DORA, NIS2, the UK Software Security Code of Practice, ISO/IEC 27001 and SOC 2 is mapped, with what you still need beyond SecureCI, at [secure-ci.dev/compliance](https://secure-ci.dev/compliance).
+
+## Send results to the SecureCI GitHub App (`secureci upload`)
+
+When an organisation has the SecureCI GitHub App scan on its own runners
+(runner mode), each repository sends its results from a workflow instead of
+the App reading its files (since v1.7.0). `secureci upload --url <origin>`
+runs `secureci validate --format json` over the workflows and
+`secureci inventory --dry-run` on each, and sends that JSON to the App. No
+file contents are sent.
+
+```yaml
+# a job in .github/workflows/secureci.yml, on the default branch
+secureci-upload:
+  if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+    id-token: write # proves to SecureCI which repository sent the results
+  steps:
+    - uses: actions/checkout@v4
+    - uses: secure-ci/cli@v1.7.0
+      with:
+        app-url: https://app.secure-ci.dev
+```
+
+- It needs `permissions: id-token: write`: the App identifies the repository
+  from a GitHub Actions OIDC token, not from anything in the request, and
+  accepts results only from the default branch.
+- The URL must be `https` (or `http` on `localhost`).
+- With the action, `app-url` runs only the upload: no checks, no SARIF.
+  Leave `inventory` empty. Run the pull request checks in another job.
 
 ## Scan an organisation (`secureci org scan`)
 
@@ -1180,7 +1215,12 @@ The exported API is `validate`, `buildInventory`, `lockEntries`, `diffLock`,
 `mergeLock`, `parseSecureciLockfile`, `parseGitHubLockfile`,
 `serializeSecureciLockfile`, `pinContent`, `applyEdits`, `parseActionSpec`,
 `updateContent`, `latestTag`, `memoryFiles` and `AdvisoryChecker`. Each
-returns what the matching command does for the same files. The package ships
+returns what the matching command does for the same files. Since v1.7.0
+there are also `compareLockfiles` (where `secureci.lock` and `actions.lock`
+disagree), `parsePipelineContractText` (read a governance policy),
+`setContract` and `secureciSteps` (set the `contract:` input on the
+`secure-ci/cli` steps of a workflow), and `renderInitWorkflow` (the file
+`secureci init workflow` writes). The package ships
 TypeScript declarations for every export (since v1.6.0; up to v1.5.0 it
 shipped JavaScript only); they document each function's options.
 

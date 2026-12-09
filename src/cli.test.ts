@@ -2638,7 +2638,7 @@ describe('secureci commands', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
-  it('upload (internal) sends validate and inventory to the App with an OIDC token', async () => {
+  it('upload sends validate and inventory to the App with an OIDC token', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-upload-cli-'));
     const wfDir = path.join(dir, '.github', 'workflows');
     fs.mkdirSync(wfDir, { recursive: true });
@@ -2717,8 +2717,8 @@ describe('secureci commands', () => {
           (a: { uses: string }) => a.uses
         )
       ).toEqual([`org/scan@${'1'.repeat(40)}`]);
-      // Hidden from help while it is internal.
-      expect(run(['--help']).stdout).not.toContain('upload');
+      // Listed in help since v1.7.0.
+      expect(run(['--help']).stdout).toMatch(/^\s+upload\b/m);
     } finally {
       server.close();
       fs.rmSync(dir, { recursive: true, force: true });
