@@ -148,6 +148,43 @@ describe('renderInitWorkflow internal options', () => {
     }
   });
 
+  it('renders only the upload workflow with uploadOnly, for a repo that already runs SecureCI', () => {
+    const yml = renderInitWorkflow({
+      version: '1.2.3',
+      runnerUpload: 'https://app.example',
+      uploadOnly: true
+    });
+    const doc = YAML.parse(yml);
+    expect(doc.name).toBe('SecureCI upload');
+    // No pull request trigger and no PR check job.
+    expect(doc.on).toEqual({
+      push: null,
+      schedule: [{ cron: '17 6 * * *' }],
+      workflow_dispatch: null
+    });
+    expect(Object.keys(doc.jobs)).toEqual(['secureci-upload']);
+    expect(doc.jobs['secureci-upload'].if).toBe(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    );
+    expect(doc.jobs['secureci-upload'].steps[1].with).toEqual({
+      'app-url': 'https://app.example'
+    });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-init-'));
+    const file = path.join(dir, 'secureci-upload.yml');
+    try {
+      fs.writeFileSync(file, yml);
+      expect(validateWorkflow(file)).toEqual({ valid: true, errors: [] });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses uploadOnly without runnerUpload', () => {
+    expect(() =>
+      renderInitWorkflow({ version: '1.2.3', uploadOnly: true })
+    ).toThrow(/runnerUpload/);
+  });
+
   it('refuses an upload URL that would need quoting', () => {
     expect(() =>
       renderInitWorkflow({ version: '1.2.3', runnerUpload: 'https://x y' })

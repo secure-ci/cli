@@ -1220,7 +1220,9 @@ there are also `compareLockfiles` (where `secureci.lock` and `actions.lock`
 disagree), `parsePipelineContractText` (read a governance policy),
 `setContract` and `secureciSteps` (set the `contract:` input on the
 `secure-ci/cli` steps of a workflow), and `renderInitWorkflow` (the file
-`secureci init workflow` writes). The package ships
+`secureci init workflow` writes; its `runnerUpload` option adds the
+upload job above, and `uploadOnly` renders that job as a workflow of its
+own). The package ships
 TypeScript declarations for every export (since v1.6.0; up to v1.5.0 it
 shipped JavaScript only); they document each function's options.
 
