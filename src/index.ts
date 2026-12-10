@@ -52,7 +52,8 @@ export {
   compareLockfiles
 } from './github-lockfile';
 export type { LockMismatch } from './github-lockfile';
-// Internal, unreleased (for the SecureCI GitHub App); not in DOCS.md yet.
+// Since v1.7.0, with compareLockfiles above: the contract parser, contract wiring
+// and the init workflow.
 export { parsePipelineContractText } from './core/pipeline-contract-parser';
 export {
   setContract,

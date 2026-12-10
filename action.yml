@@ -34,10 +34,14 @@ inputs:
     description: 'Set to "check" to also fail when an action ref (including one inside the actions you use) has moved since it was locked, or a locked repository was re-created (runs `secureci inventory --check` against secureci.lock, or GitHub''s .github/workflows/actions.lock when that is the only lockfile). Default: off.'
     required: false
     default: ''
+  app-url:
+    description: 'Send results to the SecureCI GitHub App instead of checking (runner mode): the App origin, e.g. https://app.secure-ci.dev. Runs `secureci upload` and nothing else; needs `permissions: id-token: write` on the job. Default: off.'
+    required: false
+    default: ''
   version:
     description: 'Version of @secureci/cli to run (npm version or dist-tag). Default: the release this action ships with (kept equal to package.json).'
     required: false
-    default: '1.6.1'
+    default: '1.7.0'
   github-token:
     description: 'Token used by the CLI to look up security advisories for the actions you use (raising the API rate limit), and to fetch a private remote governance policy or private actions/workflows for --contract-recurse all.'
     required: false
@@ -57,6 +61,7 @@ runs:
         SECURECI_OUTPUT: ${{ inputs.output }}
         SECURECI_VERSION: ${{ inputs.version }}
         SECURECI_INVENTORY: ${{ inputs.inventory }}
+        SECURECI_APP_URL: ${{ inputs.app-url }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         set -euo pipefail
@@ -68,6 +73,10 @@ runs:
             exit 1
             ;;
         esac
+        if [ -n "${SECURECI_APP_URL}" ] && [ -n "${SECURECI_INVENTORY}" ]; then
+          echo "::error::app-url only sends results to SecureCI; leave inventory empty."
+          exit 1
+        fi
 
         # Collect the target files.
         files=()
@@ -87,6 +96,15 @@ runs:
           # as a failure.
           echo "status=0" >> "$GITHUB_OUTPUT"
           echo "inventory-status=0" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # Runner mode: send the results to the SecureCI GitHub App, nothing else.
+        if [ -n "${SECURECI_APP_URL}" ]; then
+          echo "status=0" >> "$GITHUB_OUTPUT"
+          echo "inventory-status=0" >> "$GITHUB_OUTPUT"
+          echo "Running: secureci upload --url ${SECURECI_APP_URL}"
+          npx --yes "@secureci/cli@${SECURECI_VERSION}" upload --url "${SECURECI_APP_URL}" "${files[@]}"
           exit 0
         fi
 

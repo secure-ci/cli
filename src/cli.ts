@@ -588,11 +588,13 @@ initCommand
     }
   );
 
-// Internal and unreleased: sends results to the SecureCI GitHub App from a
-// customer's own runner (see src/upload.ts). Hidden from --help until the
-// App ships.
+// Sends results to the SecureCI GitHub App from a customer's own runner
+// (see src/upload.ts). Since v1.7.0.
 program
-  .command('upload', { hidden: true })
+  .command('upload')
+  .description(
+    'Send validate and inventory results to the SecureCI GitHub App (runner mode; needs a GitHub Actions OIDC token)'
+  )
   .argument(
     '[file...]',
     'Workflow files (default: every file in .github/workflows)'
@@ -903,8 +905,8 @@ async function runInventory(
           actions,
           advisories: advisoryReport.findings,
           advisoryUnknownVersions: advisoryReport.unknownVersions,
-          // Internal (for `secureci upload`): repositories whose advisories
-          // couldn't be checked, so a clean list isn't read as complete.
+          // Repositories whose advisories couldn't be checked, so a clean
+          // list isn't read as complete (`secureci upload` sends it).
           advisoryUnchecked: advisoryReport.unchecked
         },
         null,
