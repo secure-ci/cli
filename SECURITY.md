@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report security issues privately, not in a public issue. Email
-**hello@secure-ci.dev** with a description, steps to reproduce, and the affected
+**team@secure-ci.dev** with a description, steps to reproduce, and the affected
 version (`secureci --version`). We aim to acknowledge reports within 3 business
 days and to agree a fix and disclosure timeline with you.
 

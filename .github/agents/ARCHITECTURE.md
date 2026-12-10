@@ -227,7 +227,7 @@ contract (`core/index.test.ts` pins the core list).
 `core/` holds everything `@secureci/cli/core` reaches, and imports no Node
 built-in (`fs`, `path`, `os`, `child_process`, `http(s)`, `crypto`, `util`,
 `stream`, `async_hooks`, `node:*`) and no Node global (`process`, `Buffer`,
-`require`), so a GitHub App can run the checks in a Cloudflare Worker.
+`require`), so the checks run in JavaScript runtimes without Node.
 `core/index.test.ts` enforces it: it bundles `core/index.ts` with rolldown
 for the browser, fails on any built-in it imports or any Node global our
 modules use, and runs the bundle to check it gives the same report.
