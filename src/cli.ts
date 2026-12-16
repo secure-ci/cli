@@ -1714,16 +1714,12 @@ configCmd
     logger.success(`Unset ${key} in ${file}`);
   });
 
-const orgCmd = program
-  .command('org')
-  .description(
-    'Organisation-wide commands (for a SecureCI supply-chain assessment)'
-  );
+const orgCmd = program.command('org').description('Organisation-wide commands');
 
 orgCmd
   .command('scan')
   .description(
-    'Scan the GitHub Actions workflows of every repository in an organisation and pack the JSON results for a SecureCI supply-chain assessment (runs org-scan.sh; source code is never downloaded)'
+    'Scan the GitHub Actions workflows of every repository in an organisation and pack the JSON results into one archive (runs org-scan.sh; source code is never downloaded)'
   )
   .argument('[org]', 'GitHub organisation (or user) to scan')
   .option(
