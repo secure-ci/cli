@@ -94,7 +94,7 @@ secureci update actions/checkout@v7.0.1  # every workflow that uses it
 secureci update actions/checkout         # its latest release
 secureci update --all                    # every action to its latest release
 
-# Scan every repository in an organisation, for a SecureCI supply-chain assessment
+# Scan every repository in an organisation
 secureci org scan my-org           # JSON results + secureci-org-scan-my-org.tar.gz
 secureci org scan --print-script   # print the script it runs, to review it
 
@@ -914,8 +914,9 @@ secureci-upload:
 
 `secureci org scan <org>` runs `validate` and `inventory` on every repository
 in a GitHub organisation (or user account) and packs the JSON results into one
-archive, for a [SecureCI supply-chain assessment](https://secure-ci.dev/#sample-report)
-(since v1.1.0).
+archive you can query, for example with `jq` (since v1.1.0). The
+[organisation audit guide](https://secure-ci.dev/guides/audit-github-actions-organisation)
+has example queries.
 It runs [`org-scan.sh`](org-scan.sh), a short bash script you can also
 download and run on its own:
 
