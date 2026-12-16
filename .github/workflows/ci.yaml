@@ -249,8 +249,12 @@ jobs:
     name: Attach standalone binaries to the release
     needs: [publish, standalone]
     # Same release condition as publish, and only once it has published the
-    # version and created its tag and GitHub release.
-    if: needs.publish.outputs.released == 'true'
+    # version and created its tag and GitHub release. !cancelled() so one
+    # platform leg that never got a runner (macOS arm64 capacity cancelled
+    # darwin-arm64 for v1.7.0) does not leave the release with no binaries.
+    # Re-run the failed jobs within a day (artifact retention) and this job
+    # uploads the missing binary and a full SHA256SUMS (--clobber).
+    if: ${{ !cancelled() && needs.publish.outputs.released == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # upload release assets
@@ -264,6 +268,13 @@ jobs:
           pattern: secureci-*
           path: release
           merge-multiple: true
+
+      - name: Report missing binaries
+        working-directory: release
+        run: |
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win-x64.exe; do
+            [ -f "secureci-$target" ] || echo "::warning::secureci-$target is missing from this release; re-run the failed jobs to attach it"
+          done
 
       - name: Write SHA256SUMS
         working-directory: release
