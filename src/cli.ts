@@ -90,7 +90,6 @@ import { readVersion } from './version';
 import { runUpload } from './upload';
 import { runOrgScan } from './org-scan';
 import { ORG_SCAN_SCRIPT } from './org-scan-script';
-import { isSea } from './runner/node-binary';
 import { spawn } from 'child_process';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -1763,7 +1762,6 @@ orgCmd
           spawn: (command, args, spawnOptions) =>
             spawn(command, args, spawnOptions),
           tmpdir: os.tmpdir,
-          sea: isSea(),
           execPath: process.execPath,
           entry: process.argv[1],
           env: process.env

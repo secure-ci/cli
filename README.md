@@ -45,96 +45,22 @@ far fewer false positives than plain pattern-matching tools.
 
 ## Install
 
-There are two ways to install it: from npm (needs Node.js 20+), or as a
-[standalone binary](#standalone-binary-no-nodejs-needed) for Linux, macOS or
-Windows that needs no Node.js.
+The CLI is an npm package and needs Node.js 20+.
 
 ```bash
 npm install -g @secureci/cli
+# or with pnpm:
+pnpm add -g @secureci/cli
 # or run without installing:
 npx @secureci/cli --help
 ```
 
 To build from source instead: `npm install && npm run build`.
 
-### Standalone binary (no Node.js needed)
-
-On macOS or Linux, the install script picks the binary for your platform,
-checks it against the release's `SHA256SUMS` (a mismatch aborts), verifies its
-build provenance when the [GitHub CLI](https://cli.github.com) is signed in, and
-installs it to `~/.local/bin` without `sudo`:
-
-```bash
-curl -fsSL https://secure-ci.dev/install.sh | sh
-```
-
-To read the script before running it ([source](install.sh)):
-
-```bash
-curl -fsSL https://secure-ci.dev/install.sh -o install.sh
-less install.sh
-sh install.sh
-```
-
-Set `SECURECI_VERSION=1.7.1` to install a specific release,
-`SECURECI_INSTALL_DIR` to install somewhere else, and
-`SECURECI_REQUIRE_ATTESTATION=1` to fail unless `gh` verifies build provenance
-(e.g. `curl -fsSL https://secure-ci.dev/install.sh | SECURECI_VERSION=1.7.1 sh`).
-If the release's download link fails (GitHub has returned `504` for one while
-its API still served the files), the script fetches the same files through the
-GitHub API instead; the `SHA256SUMS` and provenance checks are unchanged.
-`secure-ci.dev/install.sh` redirects to [`install.sh`](install.sh) on this
-repository's `main` branch.
-
-Or download a binary yourself. Every [release](https://github.com/secure-ci/cli/releases/latest) has a
-single-file binary for each platform below. The links always point to the
-latest release:
-
-| Platform              | Download                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Linux x64             | [`secureci-linux-x64`](https://github.com/secure-ci/cli/releases/latest/download/secureci-linux-x64)       |
-| Linux arm64           | [`secureci-linux-arm64`](https://github.com/secure-ci/cli/releases/latest/download/secureci-linux-arm64)   |
-| macOS (Apple silicon) | [`secureci-darwin-arm64`](https://github.com/secure-ci/cli/releases/latest/download/secureci-darwin-arm64) |
-| macOS (Intel)         | [`secureci-darwin-x64`](https://github.com/secure-ci/cli/releases/latest/download/secureci-darwin-x64)     |
-| Windows x64           | [`secureci-win-x64.exe`](https://github.com/secure-ci/cli/releases/latest/download/secureci-win-x64.exe)   |
-| Checksums             | [`SHA256SUMS`](https://github.com/secure-ci/cli/releases/latest/download/SHA256SUMS)                       |
-
-Before you run a binary, check it against `SHA256SUMS`. Each binary also has a
-signed build-provenance attestation, which `gh attestation verify` checks. The
-commands below download, verify and install it in one go. To install a
-specific version, take its assets from that version's
-[release page](https://github.com/secure-ci/cli/releases).
-
-```bash
-# macOS / Linux (here: Linux x64)
-asset=secureci-linux-x64
-base=https://github.com/secure-ci/cli/releases/latest/download
-curl -fsSL -O "$base/$asset" -O "$base/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS   # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify "$asset" --repo secure-ci/cli   # optional: verify provenance
-chmod +x "$asset" && sudo mv "$asset" /usr/local/bin/secureci
-secureci --version
-```
-
-```powershell
-# Windows (PowerShell)
-$base = "https://github.com/secure-ci/cli/releases/latest/download"
-Invoke-WebRequest "$base/secureci-win-x64.exe" -OutFile secureci.exe
-Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
-$expected = (Select-String -Path SHA256SUMS -Pattern "secureci-win-x64.exe").Line.Split(" ")[0]
-if ((Get-FileHash secureci.exe -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
-gh attestation verify secureci.exe --repo secure-ci/cli   # optional: verify provenance
-.\secureci.exe --version
-```
-
-The binary bundles its own Node.js runtime, so it's large (~100 MB). JavaScript
-actions still need a `node` on `PATH` when they run on the host
-(`--container-runtime host`); in a job container they use the image's `node`.
-The macOS binaries are ad-hoc signed and the Windows binary is unsigned, so
-Gatekeeper or SmartScreen may ask you to confirm the first run (on macOS, a
-`curl` download isn't quarantined).
-
-Homebrew (coming): a `secure-ci/tap` formula is planned.
+Standalone binaries were published up to v1.7.1 and are no longer built.
+`secure-ci.dev/install.sh` now prints the commands above and exits with an
+error, so a script that pipes it to `sh` fails instead of installing nothing
+silently.
 
 ## First run
 
@@ -354,9 +280,7 @@ refactor while keeping tests green.
 Every pull request and push to `main` runs
 [`ci.yaml`](.github/workflows/ci.yaml): lint, `prettier --check`, tests with the
 coverage thresholds in `vitest.config.mts`, build, and SecureCI
-validating its own workflow. It also builds the standalone binary on each
-platform and smoke-tests it (`npm run build && npm run build:sea` builds one
-for your machine into `build/sea/`).
+validating its own workflow.
 
 Opt-in suites:
 

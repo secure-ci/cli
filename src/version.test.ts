@@ -18,28 +18,17 @@ afterEach(() => {
 });
 
 describe('readVersion', () => {
-  it('prefers the version embedded at bundle time (standalone binary)', () => {
-    const dir = tmpDir();
-    fs.writeFileSync(
-      path.join(dir, 'package.json'),
-      JSON.stringify({ version: '1.0.0' })
-    );
-    expect(readVersion({ embedded: '9.9.9', packageDir: dir })).toBe('9.9.9');
-  });
-
-  it('reads package.json next to dist/ otherwise (npm install)', () => {
+  it('reads package.json next to dist/', () => {
     const dir = tmpDir();
     fs.writeFileSync(
       path.join(dir, 'package.json'),
       JSON.stringify({ version: '1.2.3' })
     );
-    expect(readVersion({ embedded: undefined, packageDir: dir })).toBe('1.2.3');
+    expect(readVersion({ packageDir: dir })).toBe('1.2.3');
   });
 
-  it('falls back to 0.0.0 when neither is available', () => {
-    expect(readVersion({ embedded: undefined, packageDir: tmpDir() })).toBe(
-      '0.0.0'
-    );
+  it('falls back to 0.0.0 when there is no package.json', () => {
+    expect(readVersion({ packageDir: tmpDir() })).toBe('0.0.0');
   });
 
   it("defaults to this package's own version", () => {

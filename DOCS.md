@@ -971,9 +971,8 @@ variables, so it never appears on a command line.
 (override with `GITHUB_API_URL`).
 
 **Requirements.** bash, git 2.31+, curl, base64 and tar. On Windows, run it
-from Git Bash or WSL. The command runs the same CLI that started it (the
-standalone binary, or node with the npm package), so nothing else needs
-installing.
+from Git Bash or WSL. The command runs the same CLI that started it (node
+with the npm package), so nothing else needs installing.
 
 **Limits.** Local actions outside `.github/` (`uses: ./tools/my-action`)
 aren't cloned, so `validate` reports them as not found; actions inside
@@ -1168,7 +1167,7 @@ In container mode, env values (secrets included) never appear in the container c
 SecureCI supports fetching and executing remote GitHub Actions:
 
 - **Composite Actions**: Full support for composite actions with multiple steps.
-- **JavaScript Actions** (node12, node16, node20, node22+): Runs `main` with the CLI's own Node.js binary (with the [standalone binary](README.md#standalone-binary-no-nodejs-needed), the first `node` on the step's `PATH`, including one added by `actions/setup-node`; if there is none the step fails with "JavaScript actions need Node.js on PATH when using the standalone binary"), in the workspace, with `INPUT_*` (from `with:` or the input's `default`), `GITHUB_ACTION_PATH` and the file commands above. `pre:` of remote actions runs at job start, before any step, gated by `pre-if` (local actions, which usually come from the checkout, run it right before `main`); `post:` runs at the end of the job in reverse order, gated by `post-if` (default `always()`), with state from `$GITHUB_STATE` exposed as `STATE_*`.
+- **JavaScript Actions** (node12, node16, node20, node22+): Runs `main` with the CLI's own Node.js binary, in the workspace, with `INPUT_*` (from `with:` or the input's `default`), `GITHUB_ACTION_PATH` and the file commands above. `pre:` of remote actions runs at job start, before any step, gated by `pre-if` (local actions, which usually come from the checkout, run it right before `main`); `post:` runs at the end of the job in reverse order, gated by `post-if` (default `always()`), with state from `$GITHUB_STATE` exposed as `STATE_*`.
 - **Docker Actions** (action type `runs.using: docker`): Builds the action's Dockerfile (or pulls a `docker://...` image) and runs it in its own container. Note: this is distinct from the job container that `--container-runtime` starts for `run:` steps and JavaScript actions. A built image is tagged `secureci-action-<hash>`, from a SHA-256 hash of the action's directory (since v1.0.0; up to v0.10.0 it was SHA-1). Images built up to v0.10.0 have different tags and are no longer used, so you can remove them with `docker rmi`.
 - **Local Actions** (`uses: ./path/to/action`): Resolved relative to the workspace (the current directory), using `action.yml` or `action.yaml`.
 - **`docker://` steps** (`uses: docker://alpine:3.20`): Run the image directly, with `with.args` as its arguments and `with.entrypoint` as its entrypoint.
@@ -1247,7 +1246,7 @@ src/
 ├── init.ts                   # `secureci init` workflow generator
 ├── index.ts                  # Library exports (`@secureci/cli`)
 ├── validate.ts               # What `validate` checks per file, as the CLI runs it
-├── version.ts                # --version (embedded in the standalone binary)
+├── version.ts                # --version (from package.json)
 ├── core/                     # `@secureci/cli/core`: the checks with no Node.js built-ins
 │   ├── index.ts              # Core library exports
 │   ├── library.ts            # Library API on file contents (validate, buildInventory)
@@ -1274,7 +1273,6 @@ src/
 │   ├── steps.ts              # run: steps, on the host or in the job container
 │   ├── actions.ts            # uses: steps: dispatch, composite, built-ins, pre
 │   ├── node-action.ts        # JavaScript actions (pre/main/post)
-│   ├── node-binary.ts        # Which node runs JavaScript actions (standalone binary aware)
 │   ├── docker-action.ts      # Docker actions and docker:// steps
 │   ├── checkout.ts           # actions/checkout from the local working copy
 │   ├── builtin-actions.ts    # Local upload/download-artifact and cache

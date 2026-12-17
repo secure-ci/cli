@@ -46,16 +46,15 @@ describe('orgScanArgs', () => {
 });
 
 describe('orgScanEnv', () => {
-  it('points the script at the standalone binary itself', () => {
-    expect(
-      orgScanEnv({ sea: true, execPath: '/usr/local/bin/secureci' })
-    ).toEqual({ SECURECI: '/usr/local/bin/secureci' });
+  it('points the script at node alone when there is no entry file', () => {
+    expect(orgScanEnv({ execPath: '/usr/bin/node' })).toEqual({
+      SECURECI: '/usr/bin/node'
+    });
   });
 
   it('points the script at node and the CLI entry when installed with npm', () => {
     expect(
       orgScanEnv({
-        sea: false,
         execPath: '/usr/bin/node',
         entry: '/lib/node_modules/@secureci/cli/dist/cli.js'
       })
@@ -100,7 +99,6 @@ function deps(spawn: OrgScanDeps['spawn']): OrgScanDeps {
   return {
     spawn,
     tmpdir: () => tmp,
-    sea: false,
     execPath: '/usr/bin/node',
     entry: '/opt/secureci/dist/cli.js',
     env: { PATH: '/usr/bin', GITHUB_TOKEN: 't' }

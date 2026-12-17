@@ -27,15 +27,13 @@ export function orgScanArgs(org: string, options: OrgScanOptions): string[] {
 }
 
 /**
- * How the script should run this same CLI: the standalone binary directly,
- * or node with the CLI's entry file when installed with npm.
+ * How the script should run this same CLI: node with the CLI's entry file.
  */
 export function orgScanEnv(self: {
-  sea: boolean;
   execPath: string;
   entry?: string;
 }): Record<string, string> {
-  if (self.sea || !self.entry) return { SECURECI: self.execPath };
+  if (!self.entry) return { SECURECI: self.execPath };
   return { SECURECI: self.execPath, SECURECI_ENTRY: self.entry };
 }
 
@@ -53,7 +51,6 @@ export interface OrgScanDeps {
   ) => Child;
   /** Where to create the temporary directory for the script. */
   tmpdir: () => string;
-  sea: boolean;
   execPath: string;
   entry?: string;
   env: NodeJS.ProcessEnv;

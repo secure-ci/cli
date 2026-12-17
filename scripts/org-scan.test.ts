@@ -556,6 +556,6 @@ describe('org-scan.sh', () => {
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('secureci');
-    expect(result.stderr).toContain('https://secure-ci.dev/install.sh');
+    expect(result.stderr).toContain('npm install -g @secureci/cli');
   });
 });

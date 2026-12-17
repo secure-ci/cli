@@ -57,7 +57,7 @@ and use whichever tool they choose. SecureCI also runs fine next to any of them.
 
 ## Requirements
 
-- Node.js 20+ for `npx @secureci/cli` (or a [standalone binary](https://github.com/secure-ci/cli/releases)).
+- Node.js 20+ for `npx @secureci/cli`.
 - Network access to GitHub for `pin` and `inventory` (tags are resolved with
   `git ls-remote` or the API). Set `GITHUB_TOKEN` / `GH_TOKEN` (or be logged in
   with `gh`) on repos with many actions — anonymous API calls are capped at 60/h.
