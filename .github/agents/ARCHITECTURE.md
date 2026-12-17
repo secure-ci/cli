@@ -115,7 +115,8 @@ Release binaries are Node.js single executable applications (SEA), built by
   `secure-ci.dev/install.sh` redirects to it on `main`, so a merge
   ships it: `scripts/install.test.ts` runs it against a fake `file://` release,
   and the `install-script` CI job installs the real latest release with it on
-  Ubuntu and macOS.
+  Ubuntu and macOS (on a release run, once `release-binaries` has attached
+  the new binaries).
 - `org-scan.sh` (repository root, bash) is the organisation scan collector: it lists
   an org's repositories over the API (or reads `--repos`), sparse-clones
   `.github/` of each, and runs `secureci validate --format json` and

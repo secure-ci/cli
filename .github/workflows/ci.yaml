@@ -55,8 +55,13 @@ jobs:
     # install.sh is served from main at secure-ci.dev/install.sh, so check it
     # installs the latest published release on both supported OSes (and with
     # each OS's own /bin/sh: dash on Ubuntu, bash 3.2 in sh mode on macOS).
+    # On a release run, wait until the binaries are on the new release: the
+    # release goes "latest" as soon as it is created, before they are
+    # attached, so checking any earlier fails. Runs when no release was cut
+    # (release-binaries skipped), and not when attaching them failed.
     name: Install script (${{ matrix.os }})
-    needs: test
+    needs: [test, release-binaries]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.release-binaries.result != 'failure' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
