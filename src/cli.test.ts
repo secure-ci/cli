@@ -1238,7 +1238,9 @@ describe('secureci commands', () => {
     expect(run(['inventory', wf, '--offline'], dir).status).toBe(0);
     expect(fs.existsSync(lock)).toBe(true);
     expect(run(['inventory', wf, '--offline'], dir).status).toBe(0);
-    expect(run(['inventory', wf, '--offline', '--check'], dir).status).toBe(0);
+    const clean = run(['inventory', wf, '--offline', '--check'], dir);
+    expect(clean.status).toBe(0);
+    expect(clean.stdout + clean.stderr).not.toContain('SecureCI GitHub App');
 
     // Simulate a moving tag: the recorded commit no longer matches what
     // the ref resolves to. --compare (alias of --check) reports drift and fails.
@@ -1250,6 +1252,10 @@ describe('secureci commands', () => {
     const drift = run(['inventory', wf, '--offline', '--compare'], dir);
     expect(drift.status).not.toBe(0);
     expect(drift.stdout + drift.stderr).toContain('Drift:');
+    // Drift points to the App, which runs this check on a schedule.
+    expect(drift.stdout + drift.stderr).toContain(
+      'The SecureCI GitHub App can run this check on every repository'
+    );
 
     // --update-lock and --check together is an error.
     const both = run(

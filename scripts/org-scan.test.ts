@@ -293,9 +293,12 @@ describe('org-scan.sh', () => {
     });
     expect(listing).toContain('secureci-org-scan-acme/manifest.json');
     expect(listing).not.toContain('src/index.js');
-    // It says where to send the archive, and that other routes exist.
-    expect(result.stdout).toContain('Email it to team@secure-ci.dev');
-    expect(result.stdout).toContain("we'll agree another way");
+    // A one-off snapshot: it points to the App for ongoing monitoring, and
+    // no longer asks for the archive by email.
+    expect(result.stdout).toContain('one-off snapshot');
+    expect(result.stdout).toContain('SecureCI GitHub App');
+    expect(result.stdout).toContain('https://secure-ci.dev');
+    expect(result.stdout).not.toContain('team@secure-ci.dev');
     expect(result.stdout).toContain(
       path.join(fs.realpathSync(s.cwd), 'secureci-org-scan-acme.tar.gz')
     );

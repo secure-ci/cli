@@ -77,6 +77,30 @@ must be reflected in the docs **and** on the website, in the same piece of work:
 - **Link the two PRs** to each other. A CLI PR isn't done while the site still
   describes the old behavior.
 
+## What belongs in the CLI, and what in the App
+
+The CLI is open source; the [SecureCI GitHub App](https://secure-ci.dev) is
+the commercial, managed service. Keep the line between them clear:
+
+- **The CLI checks one repository, run by one person or one CI job, once.**
+  Checks, fixes (`pin`, `update`, `inventory --update-lock`) and output for a
+  single repository belong here.
+- **Anything that needs state, a schedule, several users or evidence belongs
+  in the App** (private, secure-ci/gh-app): scheduled and push-triggered scans
+  across an organisation, drift history, alerts, roles and audit logs,
+  evidence packs, check runs and fix pull requests opened for you. Don't
+  build these into the CLI.
+- **`secureci org scan` is frozen.** It gets fixes, but no new features. It
+  points to the App for ongoing monitoring.
+- **New checks can be App-only.** Most checks still land here, but a check
+  that only makes sense across many repositories or over time may live in
+  the App's own code instead. Decide that with the maintainer before
+  building it.
+- **Point to the App where the CLI stops**, in one line of text output,
+  never in JSON or SARIF output and never as a prompt: today after `org scan`
+  and when `inventory --check` finds drift. The CLI never contacts the App
+  unless you run `secureci upload`.
+
 ## Wording: governance policy
 
 User-facing text (README, DOCS.md, help, output, the website and the
@@ -98,3 +122,5 @@ Action's `contract` input, YAML keys and the SARIF rule
 - **Report real results** of the pre-commit gate; don't claim green when it isn't.
 - **Docs and website in step:** every CLI change updates DOCS.md/README.md here
   and the website in a linked secure-ci/website PR (see above).
+- **CLI and App boundary:** one repository, one run here; state, schedules,
+  teams and evidence in the App (see above).

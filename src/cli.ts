@@ -976,6 +976,12 @@ async function runInventory(
     return;
   }
 
+  // Where the CLI stops: one repository, one run. The App does this across
+  // an organisation, on a schedule, with history and alerts.
+  const appHint = () =>
+    logger.info(
+      'The SecureCI GitHub App can run this check on every repository daily, keeps 90 days of drift history and alerts you when a locked action moves: https://secure-ci.dev'
+    );
   const fixHint = github
     ? 'run `gh actions-lock` to update actions.lock'
     : 'run with --update-lock to accept it';
@@ -1038,6 +1044,7 @@ async function runInventory(
     logger.error(
       `A locked repository is no longer the one that was locked. Verify it before trusting it, then ${fixHint}.`
     );
+    appHint();
     process.exit(1);
   }
   if (missingRepos.size > 0 || (online && unresolved.length > 0)) {
@@ -1050,6 +1057,7 @@ async function runInventory(
     logger.error(
       `Action commits drifted from ${lockName}. Review the change, then ${fixHint}.`
     );
+    appHint();
     process.exit(1);
   }
   if (diff.added.length > 0) {
