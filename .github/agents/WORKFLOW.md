@@ -349,13 +349,6 @@ exists on a different commit, so pick a version that has no tag yet.
 pins it to that tag's commit, so each release tag must exist for the workflows
 it generates to resolve and be pinned.
 
-The `release-binaries` job then attaches the standalone binaries and
-`SHA256SUMS` to the release. If a platform leg never gets a runner (macOS arm64
-capacity), the job still attaches the others and warns about the missing one.
-Re-run the run's failed jobs within a day, before the binary artifacts expire,
-to attach it. `install.sh` downloads from the latest release, so a release
-without binaries breaks it.
-
 ### Website docs (secure-ci.dev/docs)
 
 After a release that changes `README.md` or `DOCS.md`, the website's

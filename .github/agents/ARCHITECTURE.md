@@ -72,7 +72,6 @@ src/
 │   ├── steps.ts           # run: steps (host or job container)
 │   ├── actions.ts         # uses: dispatch, composite actions, built-ins, job-start pre
 │   ├── node-action.ts     # JavaScript actions (pre/main/post)
-│   ├── node-binary.ts     # Which node runs JS actions on the host (SEA-aware)
 │   ├── docker-action.ts   # Docker actions and docker:// steps
 │   ├── checkout.ts        # actions/checkout from the local working copy (--fetch-refs, fetch-depth)
 │   ├── builtin-actions.ts # Local upload/download-artifact and cache
@@ -93,30 +92,15 @@ src/
 └── types/index.ts         # Shared TypeScript types
 ```
 
-## Standalone binary (`scripts/`)
+## Root scripts
 
-Release binaries are Node.js single executable applications (SEA), built by
-`npm run build:sea` (`scripts/build-sea.mjs`) on each platform in CI:
+The CLI ships only as the npm package (standalone binaries stopped after
+v1.7.1).
 
-- `scripts/bundle.mjs` inlines `dist/` and its dependencies into one CommonJS
-  file (a SEA's `require` only loads built-ins). It is a deliberately small,
-  dependency-free bundler that fails the build on any `require()` it can't
-  resolve statically, and defines `__SECURECI_VERSION__` (read by
-  `version.ts`, since package.json isn't on disk next to a binary).
-- `build-sea.mjs` makes the SEA blob, injects it into a copy of the running
-  `node` with `postject`, and ad-hoc signs it on macOS.
-- Inside a SEA `process.execPath` is the CLI itself, so `node-binary.ts` runs
-  JavaScript actions on the host with the first `node` on the step's `PATH`
-  instead. Job containers always use the image's own `node`.
-- `install.sh` (repository root, POSIX sh) installs a release binary on Linux
-  and macOS. When a release download URL fails it falls back to the same
-  asset through the GitHub API (`releases/<latest|tags/vX>` JSON, parsed with
-  `tr`/`awk`, asset URL must be under `SECURECI_API_BASE/releases/assets/`).
-  `secure-ci.dev/install.sh` redirects to it on `main`, so a merge
-  ships it: `scripts/install.test.ts` runs it against a fake `file://` release,
-  and the `install-script` CI job installs the real latest release with it on
-  Ubuntu and macOS (on a release run, once `release-binaries` has attached
-  the new binaries).
+- `install.sh` (repository root, POSIX sh): `secure-ci.dev/install.sh`
+  redirects to it on `main`. It prints the npm install commands and exits 1,
+  so an old `curl ... | sh` fails clearly. `scripts/install.test.ts` checks
+  that it downloads nothing.
 - `org-scan.sh` (repository root, bash) is the organisation scan collector: it lists
   an org's repositories over the API (or reads `--repos`), sparse-clones
   `.github/` of each, and runs `secureci validate --format json` and

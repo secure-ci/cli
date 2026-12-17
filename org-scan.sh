@@ -35,7 +35,7 @@
 # written to any output file.
 #
 # Requirements: bash, git 2.31+, curl, base64, tar, and the SecureCI CLI
-# (https://secure-ci.dev/install.sh or `npm install -g @secureci/cli`).
+# (`npm install -g @secureci/cli`, which needs Node.js 20+).
 #
 # Environment variables:
 #   GITHUB_TOKEN or GH_TOKEN  token that can read the organisation's
@@ -55,7 +55,6 @@
 set -euo pipefail
 
 SCAN_SCRIPT_VERSION=1
-INSTALL_URL="https://secure-ci.dev/install.sh"
 NAME_RE='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
 
 usage() {
@@ -276,7 +275,7 @@ main() {
   for tool in git curl base64 tar; do
     has "$tool" || die "$tool is required"
   done
-  has "$SECURECI" || die "the SecureCI CLI ($SECURECI) was not found. Install it: curl -fsSL $INSTALL_URL | sh (or npm install -g @secureci/cli)"
+  has "$SECURECI" || die "the SecureCI CLI ($SECURECI) was not found. Install it: npm install -g @secureci/cli"
   SECURECI_VERSION=$(secureci --version 2>/dev/null) || die "could not run $SECURECI --version"
 
   TOKEN=${GITHUB_TOKEN:-${GH_TOKEN:-}}
