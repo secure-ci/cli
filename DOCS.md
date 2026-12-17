@@ -676,7 +676,7 @@ secureci inventory --check         # compare against secureci.lock, fail on drif
 ```
 
 - **Bare `secureci inventory`** writes `secureci.lock` the first time (when none exists), and drift-checks against it on later runs.
-- **`--check` / `--compare`** always compares and fails (non-zero) when a `uses:` reference now resolves to a different commit than recorded (a moved tag), a new action isn't in the lock yet, a locked repository's identity changed, or an action can't be verified (below). Use it in CI.
+- **`--check` / `--compare`** always compares and fails (non-zero) when a `uses:` reference now resolves to a different commit than recorded (a moved tag), a new action isn't in the lock yet, a locked repository's identity changed, or an action can't be verified (below). Use it in CI. On drift or a changed identity it also prints one line about the [SecureCI GitHub App](https://secure-ci.dev), which can run the same check on every repository in an organisation daily (since v1.7.2).
 - **`--update-lock` / `--update-lockfile`** accepts the current state by rewriting the lock. Review the diff, then commit it. Given only some workflow files (`secureci inventory .github/workflows/ci.yml --update-lock`), it locks what those files use and keeps the other workflows' entries as they were locked, including the actions those pull in; entries no workflow uses any more are dropped. If another workflow can't be read, every previous entry is kept, with a warning. When the only lockfile is GitHub's `actions.lock`, the other workflows' entries are carried over from it into the new `secureci.lock` (all of them, since `actions.lock` doesn't say which entries are transitive). Up to v1.0.0, file arguments rewrote the lock from those files alone, dropping every other workflow's entries.
 
 The lockfile is plain JSON, safe to commit and diff:
@@ -955,10 +955,14 @@ The output directory holds:
 - `errors.log`: git and CLI messages, such as a repository that failed to
   clone or advisories that couldn't be checked.
 
-Nothing else is written: no source code, and not your token. Check the archive
-before you send it with `tar -tzf secureci-org-scan-<org>.tar.gz`. Then email
-it to [team@secure-ci.dev](mailto:team@secure-ci.dev); if your policy
-doesn't allow that, write to us there and we'll agree another way.
+Nothing else is written: no source code, and not your token. List the
+archive with `tar -tzf secureci-org-scan-<org>.tar.gz` (since v1.7.2; up to
+v1.7.1 the script asked you to email the archive to us).
+
+A scan is a one-off snapshot. To keep every repository checked, with drift
+history, alerts and fix pull requests, use the
+[SecureCI GitHub App](https://secure-ci.dev). `secureci org scan` gets fixes,
+but no new features.
 
 **Token.** Set `GITHUB_TOKEN` (or `GH_TOKEN`) to a token that can read the
 organisation's repositories (`contents: read` and `metadata: read`). Without

@@ -23,6 +23,9 @@ lives in **[AGENTS.md](AGENTS.md)** and the docs it links to. Read those first.
   [secure-ci/website](https://github.com/secure-ci/website) PR for `docs.html`,
   `llms.txt` and any affected page. See
   [AGENTS.md](AGENTS.md#keep-docs-and-the-website-in-step-with-the-cli).
+- **One repository, one run.** Org-wide, scheduled, stateful or team
+  features belong in the private SecureCI GitHub App, not here; `org scan`
+  is frozen. See [AGENTS.md](AGENTS.md#what-belongs-in-the-cli-and-what-in-the-app).
 - **Stay in scope and keep dependencies minimal** — this is a security tool; see
   the ground rules in [CONTRIBUTING.md](CONTRIBUTING.md).
 
