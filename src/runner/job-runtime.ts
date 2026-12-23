@@ -173,7 +173,12 @@ export function createJobRuntime(
   github: GithubContext,
   runDir: string,
   defaults: JobRuntime['defaults'] = {},
-  workspace: string = process.cwd()
+  workspace: string = process.cwd(),
+  /**
+   * The job will run in a container. Passed in because the `runner` context
+   * is built before the container starts.
+   */
+  linuxContainer = false
 ): JobRuntime {
   const homeDir = process.env.HOME || process.env.USERPROFILE || os.tmpdir();
   const eventPath = path.join(runDir, 'event.json');
@@ -182,6 +187,7 @@ export function createJobRuntime(
     runnerEnv: buildRunnerEnv(github, {
       workspace,
       eventPath,
+      linuxContainer,
       // Per job, so concurrent jobs don't share $RUNNER_TEMP.
       tempDir: fs.mkdtempSync(path.join(runDir, 'tmp-')),
       toolCache: path.join(homeDir, '.secureci', 'toolcache')
@@ -268,6 +274,8 @@ export function containerRunnerEnv(
     ...runtime.runnerEnv,
     GITHUB_WORKSPACE: CONTAINER_WORKDIR,
     GITHUB_EVENT_PATH: `${CONTAINER_EXCHANGE_DIR}/event.json`,
+    // Also for Docker actions run from a job on the host.
+    RUNNER_OS: 'Linux',
     RUNNER_TEMP: '/tmp',
     RUNNER_TOOL_CACHE: '/opt/hostedtoolcache'
   };

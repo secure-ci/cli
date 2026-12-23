@@ -5591,4 +5591,84 @@ jobs:
       expect(call?.timeoutMs).toBe(120000);
     });
   });
+
+  describe('runner OS in containers (#89)', () => {
+    let dir: string;
+    let platform: PropertyDescriptor;
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-runneros-'));
+      platform = Object.getOwnPropertyDescriptor(
+        process,
+        'platform'
+      ) as PropertyDescriptor;
+      Object.defineProperty(process, 'platform', {
+        ...platform,
+        value: 'darwin'
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', platform);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    function write(): string {
+      const file = path.join(dir, 'wf.yml');
+      fs.writeFileSync(
+        file,
+        [
+          'name: O',
+          'on: push',
+          'jobs:',
+          '  a:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - run: echo "ctx=${{ runner.os }} env=$RUNNER_OS"'
+        ].join('\n')
+      );
+      return file;
+    }
+
+    it('reports Linux in runner.os and RUNNER_OS in a container', async () => {
+      const fake = fakeJobContainerRuntime();
+      resolveContainerRuntimeMock.mockResolvedValue(fake);
+      const scripts: string[] = [];
+      fake.exec.mockImplementation(async (_id: string, opts: ExecCall) => {
+        const script = opts.command?.match(/'([^']*script\.sh)'/)?.[1];
+        if (script) {
+          const exchange = (
+            fake.start.mock.calls[0][0] as { exchangeDir: string }
+          ).exchangeDir;
+          scripts.push(
+            fs.readFileSync(
+              script.replace('/secureci-exchange', exchange),
+              'utf-8'
+            )
+          );
+        }
+        return {
+          success: true,
+          stdout: '',
+          stderr: '',
+          exitCode: 0,
+          timedOut: false,
+          durationMs: 1
+        };
+      });
+
+      const result = await executeWorkflow(write(), {
+        containerRuntime: 'docker'
+      });
+
+      expect(result.success).toBe(true);
+      expect(scripts.join('')).toContain('ctx=Linux');
+      expect(stepExecCalls(fake)[0].env?.RUNNER_OS).toBe('Linux');
+    });
+
+    it("keeps the host's OS in host mode", async () => {
+      const result = await executeWorkflow(write(), {
+        containerRuntime: 'host'
+      });
+      expect(result.jobs[0].steps[0].output).toContain('ctx=macOS env=macOS');
+    });
+  });
 });

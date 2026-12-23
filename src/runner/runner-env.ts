@@ -249,6 +249,8 @@ export interface RunnerEnvOptions {
   eventPath: string;
   tempDir: string;
   toolCache: string;
+  /** Steps run in a Linux container, whatever this machine's OS is. */
+  linuxContainer?: boolean;
 }
 
 function runnerOs(): string {
@@ -309,7 +311,7 @@ export function buildRunnerEnv(
     GITHUB_API_URL: text(github.api_url),
     GITHUB_WORKSPACE: options.workspace,
     GITHUB_EVENT_PATH: options.eventPath,
-    RUNNER_OS: runnerOs(),
+    RUNNER_OS: options.linuxContainer ? 'Linux' : runnerOs(),
     RUNNER_ARCH: runnerArch(),
     RUNNER_TEMP: options.tempDir,
     RUNNER_TOOL_CACHE: options.toolCache

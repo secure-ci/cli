@@ -516,7 +516,8 @@ export async function executeWorkflow(
                     job.defaults?.run?.['working-directory'] ??
                     parsed.file.defaults?.run?.['working-directory']
                 },
-                workspace
+                workspace,
+                preference !== 'host'
               );
               runtime.signal = signal;
 
@@ -930,7 +931,13 @@ export async function executeWorkflow(
           options.secrets?.GITHUB_TOKEN,
           options.runId
         );
-        const runtime = createJobRuntime(github, runDir);
+        const runtime = createJobRuntime(
+          github,
+          runDir,
+          {},
+          process.cwd(),
+          preference !== 'host'
+        );
         const actionCtx = createContext(
           {},
           options.inputs,
