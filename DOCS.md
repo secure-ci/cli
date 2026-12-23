@@ -7,6 +7,7 @@ introduction and install steps, see the [README](README.md).
 
 - [Commands at a glance](#commands-at-a-glance)
   - [Values from files (`--env-file`, `--secret-file`, `--input-file`, `--var-file`)](#values-from-files---env-file---secret-file---input-file---var-file)
+  - [Deployment environments (`run --environment`)](#deployment-environments-run---environment)
 - [Container isolation](#container-isolation)
   - [Flags](#flags)
   - [How container mode works](#how-container-mode-works)
@@ -125,6 +126,9 @@ secureci run wf.yml --secret TOKEN=xxx
 
 # Repository variables for the vars context
 secureci run wf.yml --var ENVIRONMENT=staging
+
+# A deployment environment's secrets and vars, for the jobs that declare it
+secureci run wf.yml --environment production
 ```
 
 ### Values from files (`--env-file`, `--secret-file`, `--input-file`, `--var-file`)
@@ -160,6 +164,32 @@ multi-line values work in double quotes
 - Single-quoted values are literal and must close on the same line.
 - Double-quoted values may span lines and support the escapes `\n`, `\r`, `\t`, `\"` and `\\`; any other backslash is kept as written. No `${VAR}` expansion is done.
 - CRLF line endings and a UTF-8 byte order mark are accepted. Only a comment may follow a closing quote.
+
+### Deployment environments (`run --environment`)
+
+`run --environment <name>` gives the jobs that declare that deployment `environment:` its secrets and vars, as on GitHub (since v1.8.0). Name each environment's files under `environments:` in `~/.secureci/config.yml`:
+
+```yaml
+# ~/.secureci/config.yml
+environments:
+  production:
+    secret-file: /home/me/secrets/production.env
+    var-file: /home/me/secrets/production.vars
+```
+
+```bash
+secureci run .github/workflows/deploy.yml --environment production
+secureci config set environments.production.secret-file /home/me/secrets/production.env
+```
+
+- **Files:** each entry needs `secret-file`, `var-file` or both; each is a path or a list of paths, read in order, in the [file format](#values-from-files---env-file---secret-file---input-file---var-file) above. As with the `secret-file` config key, relative paths resolve against the current directory and `~` isn't expanded. A missing file stops the run before anything executes.
+- **User config only:** `environments:` can't be set in a repository's `secureci.yml` or `package.json` (a cloned repository would choose which of your files are read), or inside a profile.
+- **Which jobs:** only those whose `environment:` (a string, or the object's `name`) equals `<name>`, ignoring case. An expression such as `${{ matrix.env }}` is evaluated per job and matrix combination, with `github`, `inputs`, `vars`, `needs`, `matrix` and `strategy`. No other job sees the values. A job output that carries one does reach the jobs that `needs:` it, unlike on GitHub, which drops outputs containing secrets.
+- **Precedence** in those jobs: `--secret` / `--var`, then the environment's files, then `--secret-file` / `--var-file`, the `secret-file` / `var-file` config keys and a profile's `vars`. Names match without regard to case. A job's own `if:`, `strategy` and `concurrency` are decided before it enters the environment, so they see only the other `vars`.
+- **Reusable workflows:** a job in a called workflow that declares the environment gets its values, whatever the call passes in `secrets:`, but no other caller secret that wasn't passed. `secrets: inherit` doesn't include environment secrets.
+- **Masking:** every value from an environment's `secret-file` is masked in all output, in every job, and the warning for a secret file readable by others applies.
+- **Errors and warnings:** an unknown name is an error listing the defined ones (with `--dry-run` too, which reads no files). If no job that runs is in the environment, the run warns once, at the end.
+- **Not applied:** protection rules (required reviewers, wait timers, allowed branches) and `environment.url`.
 
 ## Container isolation
 
@@ -236,7 +266,7 @@ secureci config path                           # print the config file location
 secureci config set --local parallel 2         # edit the repository's secureci.yml instead
 ```
 
-Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
+Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, `environments.<name>.secret-file` and `environments.<name>.var-file` (see [Deployment environments](#deployment-environments-run---environment); since v1.8.0), and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
 
 `secureci config set` keeps the file's comments and layout. With `--local`, `config path|list|get|set|unset` use the repository's `secureci.yml` (at the git root); `config list --local` shows only the values set there (since v1.3.0).
 
@@ -316,7 +346,7 @@ Rewrites also apply to the reusable workflows a run calls. Each one is logged, e
 
 **Precedence**, highest first: CLI flags; the active profile (the repository's over the global one, key by key; `env`, `vars`, `runner-images` and `workflow` mappings merge entry by entry); the repository's top-level keys; `~/.secureci/config.yml`.
 
-**What a repository can't set.** A cloned repository controls its `secureci.yml`, so it can't weaken the sandbox. These keys are refused there (at the top level or in a profile), and the run stops: `container-runtime` (it could run steps on your machine with `host`), `env-file`, `secret-file`, `input-file` and `var-file` (they could feed files from your machine to steps), and `allow-network: true` (`false` is allowed). Set them in `~/.secureci/config.yml`, including in a profile there, or pass the flag. Unknown keys and invalid values are errors too, so a typo doesn't silently do nothing.
+**What a repository can't set.** A cloned repository controls its `secureci.yml`, so it can't weaken the sandbox. These keys are refused there (at the top level or in a profile), and the run stops: `container-runtime` (it could run steps on your machine with `host`), `env-file`, `secret-file`, `input-file`, `var-file` and `environments` (they could feed files from your machine to steps), and `allow-network: true` (`false` is allowed). Set them in `~/.secureci/config.yml`, including in a profile there, or pass the flag. Unknown keys and invalid values are errors too, so a typo doesn't silently do nothing.
 
 Profile values can be set from the command line with dotted keys:
 
@@ -1067,7 +1097,7 @@ secureci config set parallel 2                       # persist a default
   - `--concurrency github`: as on GitHub, each group has at most one running and one pending job. A newer pending job **cancels** the older pending one, and with `cancel-in-progress: true` a newcomer cancels the running one. So three matrix combinations in one group run the first and the last, and the middle one is `cancelled`. Cancelled jobs are reported as such and the run fails, as with fail-fast.
   - Set a default with `secureci config set concurrency github`.
 - **Workflow-level `concurrency:`** isn't applied: a local run has no other runs to queue behind or cancel. The run notes this once at the start.
-- **Deployment `environment:`** isn't applied: environment-scoped secrets and vars aren't loaded (pass them with `--secret` / `--var`) and protection rules aren't applied. The run notes once, at the start, which jobs declare it (since v1.8.0; up to v1.7.2 it was ignored silently).
+- **Deployment `environment:`** secrets and vars are loaded only with [`--environment <name>`](#deployment-environments-run---environment), and protection rules are never applied. The run notes once, at the start, which jobs declare an environment that isn't loaded (since v1.8.0; up to v1.7.2 `environment:` was ignored silently).
 - **`id-token: write`** gets no OIDC token in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail. The run warns once, at the start, naming the jobs whose effective `permissions:` set `id-token: write` explicitly (`write-all` doesn't count; since v1.8.0; up to v1.7.2 there was no warning).
   Both follow `--job`, and a called reusable workflow reports its own jobs.
 - **Logs:** when more than one job can run at a time, every line is prefixed with its job's label, e.g. `[build (node: 20)] [INFO] Running: npm test` (a called workflow's jobs as `[call / build]`). Each job still logs its own step results and its `Job summary (<label>)`. With `--parallel 1`, or a single job, output has no prefixes and is the same as before.

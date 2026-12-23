@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { platformWarnings, unsupportedFeatures } from './local-limits';
+import {
+  environmentNote,
+  platformWarnings,
+  unsupportedFeatures
+} from './local-limits';
 import type { Job, Step, WorkflowFile } from '../types';
 
 const job = (steps: Step[], extra: Partial<Job> = {}): Job => ({
@@ -122,5 +126,33 @@ describe('unsupportedFeatures', () => {
       environment: ['a'],
       idToken: ['a']
     });
+  });
+});
+
+describe('environmentNote', () => {
+  const workflow = {
+    name: 'w',
+    on: 'push',
+    jobs: {
+      a: { environment: 'PRODUCTION' },
+      b: { environment: { name: '${{ inputs.env }}' } },
+      c: {}
+    }
+  } as unknown as WorkflowFile;
+  const named = (ids: string[]): string => ids.join(', ');
+
+  it('is undefined when nothing is left unloaded', () => {
+    expect(
+      environmentNote(workflow, ['a', 'c'], 'production', named)
+    ).toBeUndefined();
+    expect(environmentNote(workflow, ['c'], undefined, named)).toBeUndefined();
+  });
+
+  it('keeps an expression true without naming it unloaded', () => {
+    expect(
+      environmentNote(workflow, ['a', 'b'], 'production', named)
+    ).toContain(
+      "other environments' secrets and vars aren't (b where environment: evaluates to another one)"
+    );
   });
 });

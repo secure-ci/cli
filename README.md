@@ -211,10 +211,11 @@ things to know:
   `concurrency:` has no other runs to apply to.
 - **Container `credentials:`** are used only with `--registry-login`, through a
   temporary login removed right after the pull; otherwise use `docker login`.
-- **Not emulated:** deployment `environment:` (protection rules and
-  environment-scoped secrets/vars: pass them with `--secret`/`--var`), and OIDC
-  tokens for `id-token: write`. The run says which jobs are affected (since
-  v1.8.0; up to v1.7.2 it didn't).
+- **Deployment `environment:`** secrets and vars are loaded from files you name
+  in your own config, with `run --environment <name>` (since v1.8.0).
+- **Not emulated:** environment protection rules and `environment.url`, and
+  OIDC tokens for `id-token: write`. The run says which jobs are affected
+  (since v1.8.0; up to v1.7.2 it didn't).
 - **Policy checks** decide `if:` conditions only from the workflow's triggers
   (`github.event_name`, and `github.ref` / `inputs` where the triggers pin
   them) and, without `--contract-recurse all`, don't look inside _remote_

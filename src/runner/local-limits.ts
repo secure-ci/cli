@@ -20,6 +20,41 @@ export function unsupportedFeatures(
   };
 }
 
+/**
+ * The note for jobs whose `environment:` isn't loaded: all of them without
+ * `--environment`, else those naming another one. A name that is an
+ * expression is only known when the job runs, so the note says so.
+ */
+export function environmentNote(
+  workflow: WorkflowFile,
+  jobIds: string[],
+  selected: string | undefined,
+  named: (ids: string[]) => string
+): string | undefined {
+  const literal: string[] = [];
+  const dynamic: string[] = [];
+  for (const id of unsupportedFeatures(workflow, jobIds).environment) {
+    const environment = workflow.jobs[id].environment;
+    const name = String(
+      typeof environment === 'object' ? environment.name : environment
+    );
+    if (selected === undefined) literal.push(id);
+    else if (name.includes('${{')) dynamic.push(id);
+    else if (name.toLowerCase() !== selected.toLowerCase()) literal.push(id);
+  }
+  if (literal.length === 0 && dynamic.length === 0) return undefined;
+  if (selected === undefined) {
+    return `environment: isn't applied in a local run (${named(literal)}): environment secrets and vars aren't loaded (load them with --environment <name>, or pass them with --secret/--var) and protection rules aren't applied`;
+  }
+  const jobs = [
+    ...(literal.length > 0 ? [named(literal)] : []),
+    ...(dynamic.length > 0
+      ? [`${named(dynamic)} where environment: evaluates to another one`]
+      : [])
+  ].join(', and ');
+  return `environment: only "${selected}" is loaded (--environment): other environments' secrets and vars aren't (${jobs}) and protection rules aren't applied`;
+}
+
 /** Paths that only exist on GitHub's Windows and macOS runners. */
 const PLATFORM_PATH = /\b[A-Za-z]:\\|\/Users\/runner\b|\/Applications\//;
 

@@ -5733,7 +5733,7 @@ jobs:
       const notes = printed(logSpy, "environment: isn't applied");
       expect(notes).toHaveLength(1);
       expect(notes[0]).toContain(
-        "environment: isn't applied in a local run (jobs.deploy, jobs.locked): environment secrets and vars aren't loaded (pass them with --secret/--var) and protection rules aren't applied"
+        "environment: isn't applied in a local run (jobs.deploy, jobs.locked): environment secrets and vars aren't loaded (load them with --environment <name>, or pass them with --secret/--var) and protection rules aren't applied"
       );
       // Job permissions replace the workflow's; write-all doesn't count.
       const warnings = printed(warnSpy, 'id-token: write');

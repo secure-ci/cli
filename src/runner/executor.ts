@@ -56,7 +56,12 @@ import {
   runsOnLabels
 } from './job-container';
 import { executeStep } from './steps';
-import { platformWarnings, unsupportedFeatures } from './local-limits';
+import {
+  environmentNote,
+  platformWarnings,
+  unsupportedFeatures
+} from './local-limits';
+import { optionsForJob } from './environment';
 import { parseFileForRun } from './workflow-overrides';
 import { createIsolatedWorkspace, removeIsolatedWorkspace } from './checkout';
 import {
@@ -97,6 +102,8 @@ export interface RunInternals {
    * (a matrix call) doesn't repeat them.
    */
   reported?: Set<string>;
+  /** Whether any job of the run was in the `--environment` one. */
+  environmentUse?: { used: boolean };
 }
 
 /**
@@ -193,6 +200,18 @@ export async function executeWorkflow(
   const startTime = Date.now();
 
   logger.registerSecrets(options.secrets);
+  // Masked in every job, including those that don't get them.
+  logger.registerSecrets(options.environment?.secrets);
+  const environmentUse = internal.environmentUse ?? { used: false };
+  /** Said once, by the run itself rather than a called workflow. */
+  const warnUnusedEnvironment = (): void => {
+    const name = options.environment?.name;
+    if (name && !internal.environmentUse && !environmentUse.used) {
+      logger.warn(
+        `--environment ${name}: no job that ran declares environment: ${name}, so its secrets and vars weren't used`
+      );
+    }
+  };
   // One run id for every job and called workflow of this run.
   options = {
     ...options,
@@ -262,21 +281,21 @@ export async function executeWorkflow(
         return true;
       };
       if (firstTime('unsupported features')) {
-        const { environment, idToken } = unsupportedFeatures(
-          parsed.file,
-          Object.keys(parsed.file.jobs).filter(
-            (id) => !options.job || id === options.job
-          )
+        const jobIds = Object.keys(parsed.file.jobs).filter(
+          (id) => !options.job || id === options.job
         );
+        const { idToken } = unsupportedFeatures(parsed.file, jobIds);
         // In a called workflow, job ids alone wouldn't say which file.
         const where = internal.reported ? ` in ${path.basename(filePath)}` : '';
         const named = (ids: string[]): string =>
           `${ids.map((id) => `jobs.${id}`).join(', ')}${where}`;
-        if (environment.length > 0) {
-          logger.info(
-            `environment: isn't applied in a local run (${named(environment)}): environment secrets and vars aren't loaded (pass them with --secret/--var) and protection rules aren't applied`
-          );
-        }
+        const note = environmentNote(
+          parsed.file,
+          jobIds,
+          options.environment?.name,
+          named
+        );
+        if (note) logger.info(note);
         if (idToken.length > 0) {
           logger.warn(
             `id-token: write (${named(idToken)}): no OIDC token is issued in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail`
@@ -495,7 +514,7 @@ export async function executeWorkflow(
                       filePath,
                       options,
                       { ...jobIfCtx, matrix: matrixValues },
-                      { slots, signal, groups, reported }
+                      { slots, signal, groups, reported, environmentUse }
                     );
                     const cancelled = !reusableResult.success && signal.aborted;
                     unitResults[combinationIndex] = cancelled
@@ -539,9 +558,34 @@ export async function executeWorkflow(
               const workspace = options.isolateWorkspace
                 ? createIsolatedWorkspace(process.cwd(), runDir)
                 : process.cwd();
-              const comboGithub = options.isolateWorkspace
-                ? { ...github, workspace }
-                : github;
+              const strategy = {
+                'fail-fast': failFast,
+                'job-index': jobIndex,
+                'job-total': matrixCombinations.length,
+                'max-parallel':
+                  job.strategy?.['max-parallel'] ?? matrixCombinations.length
+              };
+              // This combination's secrets and vars, its environment's
+              // included: everything below reads them from jobOptions.
+              const { selected: inEnvironment, options: jobOptions } =
+                optionsForJob(
+                  job,
+                  {
+                    ...createContext({}, inputs, {}, github, matrixValues),
+                    needs,
+                    vars,
+                    strategy
+                  },
+                  options
+                );
+              if (inEnvironment) environmentUse.used = true;
+              const jobVars = jobOptions.vars ?? {};
+              const token = jobOptions.secrets?.GITHUB_TOKEN;
+              const comboGithub = {
+                ...github,
+                ...(options.isolateWorkspace ? { workspace } : {}),
+                ...(token !== undefined ? { token } : {})
+              };
 
               const runtime = createJobRuntime(
                 comboGithub,
@@ -568,42 +612,36 @@ export async function executeWorkflow(
                   ...createContext(
                     { ...options.env },
                     inputs,
-                    options.secrets,
+                    jobOptions.secrets,
                     comboGithub
                   ),
-                  vars
+                  vars: jobVars
                 })
               };
               const jobEnv = substituteRecord(job.env, {
                 ...createContext(
                   workflowEnv,
                   inputs,
-                  options.secrets,
+                  jobOptions.secrets,
                   comboGithub,
                   matrixValues
                 ),
                 needs,
-                vars
+                vars: jobVars
               });
               const jobCtx: ExpressionContext = {
                 ...createContext(
                   { ...workflowEnv, ...jobEnv },
                   inputs,
-                  options.secrets,
+                  jobOptions.secrets,
                   comboGithub,
                   matrixValues
                 ),
                 needs,
-                vars,
+                vars: jobVars,
                 job: { status: 'success' },
                 runner: runnerContext(runtime),
-                strategy: {
-                  'fail-fast': failFast,
-                  'job-index': jobIndex,
-                  'job-total': matrixCombinations.length,
-                  'max-parallel':
-                    job.strategy?.['max-parallel'] ?? matrixCombinations.length
-                }
+                strategy
               };
 
               logger.step(`Executing job: ${jobLabel}`);
@@ -637,11 +675,11 @@ export async function executeWorkflow(
               };
               try {
                 if (
-                  !(await startJobServices(job, jobCtx, options, runtime)) ||
+                  !(await startJobServices(job, jobCtx, jobOptions, runtime)) ||
                   !(await startJobContainer(
                     job,
                     jobCtx,
-                    options,
+                    jobOptions,
                     runtime,
                     runDir
                   ))
@@ -663,7 +701,7 @@ export async function executeWorkflow(
                 signal.addEventListener('abort', onAbort, { once: true });
 
                 if (!runtime.container) {
-                  warnUnsandboxedActions(job.steps ?? [], jobCtx, options);
+                  warnUnsandboxedActions(job.steps ?? [], jobCtx, jobOptions);
                 } else {
                   for (const warning of platformWarnings(
                     jobId,
@@ -679,7 +717,7 @@ export async function executeWorkflow(
                 try {
                   await runPreSteps(
                     job.steps ?? [],
-                    options,
+                    jobOptions,
                     runtime,
                     jobCtx,
                     stepResults
@@ -789,7 +827,7 @@ export async function executeWorkflow(
                           : undefined;
                     const stepResult = await executeStep(
                       step,
-                      options,
+                      jobOptions,
                       runtime,
                       stepCtx
                     );
@@ -942,6 +980,7 @@ export async function executeWorkflow(
 
       const jobResults = await runJobGraph(order, needsOf, runJob, concurrent);
       const jobs = order.flatMap((jobId) => resultsByJob.get(jobId) ?? []);
+      warnUnusedEnvironment();
 
       for (const key of unknownMatrixKeys(matrixFilter, definedMatrixKeys)) {
         logger.warn(
@@ -968,6 +1007,7 @@ export async function executeWorkflow(
     } else {
       // Handle action execution
       logger.info(`Executing action: ${parsed.file.name}`);
+      warnUnusedEnvironment();
 
       if (parsed.file.runs.using === 'composite' && parsed.file.runs.steps) {
         const stepResults: StepResult[] = [];

@@ -61,6 +61,7 @@ import {
 } from './github-lockfile';
 import { logger, LogLevel } from './utils/logger';
 import { loadKeyValues } from './utils/env-file';
+import { parseKeyValuePairs } from './utils/key-value';
 import {
   loadConfig,
   getConfigFilePath,
@@ -75,16 +76,20 @@ import {
   CONFIG_KEYS,
   CONFIG_KEY_FORMS,
   profileEntries,
+  environmentEntries,
   updateConfigFile,
   SecureciConfig
 } from './config';
 import {
   findRepoRoot,
   loadRepoConfig,
+  resolveEnvironment,
   resolveRunConfig,
   REPO_CONFIG_FILE,
+  ResolvedEnvironment,
   ResolvedRunConfig
 } from './project-config';
+import { loadEnvironment } from './runner/environment';
 import { parseParallel } from './runner/scheduler';
 import { readVersion } from './version';
 import { runUpload } from './upload';
@@ -224,6 +229,10 @@ program
     '--profile <name>',
     `Apply a profile from ${REPO_CONFIG_FILE} or ~/.secureci/config.yml: its settings, env, vars and workflow rewrites (runs-on, container and service images). Default: $SECURECI_PROFILE`
   )
+  .option(
+    '--environment <name>',
+    "Give jobs that declare this deployment environment: its secrets and vars, from environments.<name> in ~/.secureci/config.yml. Protection rules aren't applied"
+  )
   .addOption(
     new Option(
       '--container-runtime <name>',
@@ -269,6 +278,20 @@ program
     const settings = resolveRunSettings(profile);
     const config = settings.config;
     requireFile(file);
+
+    // Before anything runs, a dry run included.
+    let selectedEnvironment: ResolvedEnvironment | undefined;
+    if (options.environment !== undefined) {
+      try {
+        selectedEnvironment = resolveEnvironment(
+          globalConfig,
+          options.environment
+        );
+      } catch (error) {
+        logger.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+      }
+    }
 
     let matrix: MatrixFilter;
     try {
@@ -323,6 +346,15 @@ program
           configFiles: config['var-file']
         })
       };
+      const environment =
+        selectedEnvironment &&
+        loadEnvironment(selectedEnvironment, {
+          secrets: parseKeyValuePairs(options.secret, '--secret', {
+            redact: true,
+            fromEnv: process.env
+          }),
+          vars: parseKeyValuePairs(options.var, '--var')
+        });
       const env = {
         ...settings.env,
         ...loadKeyValues({
@@ -347,6 +379,7 @@ program
         inputs,
         secrets,
         vars,
+        environment,
         env,
         eventPath: options.eventPath,
         eventName: options.eventName,
@@ -1659,7 +1692,7 @@ configCmd
 configCmd
   .command('list')
   .description(
-    'List config values (globally, including built-in defaults) and profiles'
+    'List config values (globally, including built-in defaults), environments and profiles'
   )
   .option('--local', LOCAL_HELP)
   .action((options: { local?: boolean }) => {
@@ -1683,7 +1716,10 @@ configCmd
     )) {
       logger.info(`runner-images.${label}=${image}`);
     }
-    for (const [key, value] of profileEntries(config)) {
+    for (const [key, value] of [
+      ...environmentEntries(config),
+      ...profileEntries(config)
+    ]) {
       logger.info(`${key}=${value}`);
     }
   });
