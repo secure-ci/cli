@@ -340,6 +340,46 @@ describe('ProblemMatchers', () => {
     ]);
   });
 
+  it('gives stderr every matcher the step had, with each owner once', () => {
+    const fixed = (owner: string, message: string) =>
+      parseMatchers(
+        file({ owner, pattern: [{ regexp: `^${message}$`, message: 0 }] })
+      );
+    const set = new ProblemMatchers();
+    const stderr = () =>
+      set.scanStderr(['before', 'old', 'new', 'gone']).map((m) => m.message);
+    set.add(fixed('a', 'before'));
+    set.beginStep();
+    set.add(fixed('b', 'old'));
+    set.add(fixed('B', 'new'));
+    set.add(fixed('c', 'gone'));
+    set.remove(['a', 'b', 'c']);
+    expect(stderr()).toEqual(['before', 'new', 'gone']);
+    // The removals still count for stdout and for later steps.
+    expect(scan(set, 'before', 'new', 'gone')).toEqual([]);
+    set.beginStep();
+    expect(stderr()).toEqual([]);
+  });
+
+  it('keeps a matcher that timed out on either stream dropped', () => {
+    const evil = {
+      owner: 'evil',
+      pattern: [{ regexp: '^(a+)+$', message: 0 }]
+    };
+    const bad = 'a'.repeat(60) + '!';
+    for (const first of ['scan', 'scanStderr'] as const) {
+      const logs = captureLogs();
+      const set = new ProblemMatchers(50);
+      set.beginStep();
+      set.add(parseMatchers(file(evil)));
+      set[first]([bad]);
+      expect(set.scan(['aaa'])).toEqual([]);
+      expect(set.scanStderr(['aaa'])).toEqual([]);
+      expect(logs).toHaveLength(1);
+      vi.restoreAllMocks();
+    }
+  });
+
   it('keeps a matcher whose batch takes longer than one timeout', () => {
     const logs = captureLogs();
     const set = new ProblemMatchers(20);
@@ -518,6 +558,8 @@ describe('problem matchers in a run', () => {
       - if: always()
         run: |
           echo '::remove-matcher::m.json'
+      - if: always()
+        run: |
           echo 'main.c:6:1: error: removed' >&2
 `);
 
@@ -526,6 +568,35 @@ describe('problem matchers in a run', () => {
       '[WARN] main.c:4:2: unused',
       '[ERROR] main.c:5:1: in a failing step'
     ]);
+  });
+
+  it('matches stderr when the same step adds and then removes the matcher', async () => {
+    write('gcc.json', file(GCC));
+    const logs = captureLogs();
+
+    const result = await run(`
+      - run: |
+          echo '::add-matcher::gcc.json'
+          echo 'main.c:1:1: error: compiling' >&2
+          echo '::remove-matcher owner=gcc::'
+      - run: |
+          echo 'main.c:2:1: error: a later step' >&2
+`);
+
+    expect(result.success).toBe(true);
+    expect(annotations(logs)).toEqual(['[ERROR] main.c:1:1: compiling']);
+  });
+
+  it('logs no warning for a step that prints a group', async () => {
+    const logs = captureLogs();
+
+    await run(`
+      - run: |
+          echo '::group::Build'
+          echo '::endgroup::'
+`);
+
+    expect(logs.filter((l) => l.startsWith('[WARN]'))).toEqual([]);
   });
 
   it('logs a notice as info, and masks secrets in matches', async () => {

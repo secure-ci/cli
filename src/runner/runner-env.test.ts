@@ -163,6 +163,14 @@ describe('runner-env', () => {
       ]);
     });
 
+    it('hides ::endgroup:: without treating it as a matcher command', () => {
+      const result = processWorkflowCommands(
+        ['::endgroup::', '##[endgroup]', 'kept'].join('\n')
+      );
+      expect(result.text).toBe('kept');
+      expect(result.matcherCommands).toEqual([]);
+    });
+
     it('ignores commands between ::stop-commands::<token> and ::<token>:: (#36)', () => {
       const result = processWorkflowCommands(
         [

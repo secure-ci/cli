@@ -174,8 +174,9 @@ function parseProperties(raw: string | undefined): Record<string, string> {
  * `::set-output`, `::save-state`, `::warning::`, `::group::`, ...) written
  * to a step's stdout, in both the `::cmd::` and legacy `##[cmd]` syntax.
  * Problem matcher commands are only collected (see matchStepOutput);
- * `::echo::` has no local effect and is hidden. Nothing is interpreted between `::stop-commands::<token>` and
- * `::<token>::`. Unknown commands are left in the text.
+ * `::echo::` has no local effect and is hidden. Nothing is interpreted
+ * between `::stop-commands::<token>` and `::<token>::`. Unknown commands
+ * are left in the text.
  * https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions
  */
 export function processWorkflowCommands(stdout: string): WorkflowCommandResult {
@@ -229,7 +230,6 @@ export function processWorkflowCommands(stdout: string): WorkflowCommandResult {
       case 'stop-commands':
         if (data) stopToken = data;
         break;
-      case 'endgroup':
       case 'add-matcher':
       case 'remove-matcher':
         result.matcherCommands.push({
@@ -239,6 +239,7 @@ export function processWorkflowCommands(stdout: string): WorkflowCommandResult {
           owner: props.owner
         });
         break;
+      case 'endgroup':
       case 'echo':
         break;
       default:

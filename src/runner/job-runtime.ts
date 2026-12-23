@@ -354,8 +354,7 @@ export function logStepStderr(
   runtime: JobRuntime
 ): void {
   logger[level](stderr.trim());
-  runtime.matchers.reset();
-  logProblemMatches(runtime.matchers, stderr.split(/\r?\n/));
+  logProblemMatches(runtime.matchers.scanStderr(stderr.split(/\r?\n/)));
 }
 
 /** The action a composite action's steps run inside, for stepActionEnv. */

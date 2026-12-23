@@ -428,37 +428,64 @@ class Matcher {
   }
 }
 
+function without(matchers: Matcher[], owners: string[]): Matcher[] {
+  const gone = new Set(owners.map((owner) => owner.toLowerCase()));
+  return matchers.filter((m) => !gone.has(m.owner));
+}
+
 /** A job's registered problem matchers. */
 export class ProblemMatchers {
   /** In priority order: the newest first. */
   private matchers: Matcher[] = [];
+  /** Those registered at any point of the current step, for its stderr. */
+  private step: Matcher[] = [];
 
   constructor(private readonly timeoutMs: number = TIMEOUT_MS) {}
 
   /** Register matchers, replacing any with the same owner. */
   add(configs: MatcherConfig[]): void {
-    this.remove(configs.map((c) => c.owner));
-    this.matchers.unshift(...configs.map((c) => new Matcher(c)));
+    const added = configs.map((c) => new Matcher(c));
+    const owners = configs.map((c) => c.owner);
+    this.matchers = [...added, ...without(this.matchers, owners)];
+    this.step = [...added, ...without(this.step, owners)];
   }
 
   remove(owners: string[]): void {
-    const gone = new Set(owners.map((owner) => owner.toLowerCase()));
-    this.matchers = this.matchers.filter((m) => !gone.has(m.owner));
+    this.matchers = without(this.matchers, owners);
+  }
+
+  /** A new step: its stderr starts with the matchers registered now. */
+  beginStep(): void {
+    this.step = [...this.matchers];
   }
 
   /** Forget partial multi-line matches (a new step or stream). */
   reset(): void {
-    this.matchers.forEach((matcher) => matcher.reset());
+    [...this.matchers, ...this.step].forEach((matcher) => matcher.reset());
   }
 
-  /** The annotations in `output`, the next lines of one stream. */
+  /** The annotations in `output`, the next lines of stdout. */
   scan(output: string[]): ProblemMatch[] {
-    if (this.matchers.length === 0) return [];
+    return this.scanWith(this.matchers, output);
+  }
+
+  /**
+   * The annotations in a step's stderr. It isn't interleaved with stdout, so
+   * a matcher added and removed around a command would never see what that
+   * command wrote there: use every matcher the step had.
+   */
+  scanStderr(output: string[]): ProblemMatch[] {
+    this.reset();
+    return this.scanWith(this.step, output);
+  }
+
+  private scanWith(matchers: Matcher[], output: string[]): ProblemMatch[] {
+    if (matchers.length === 0) return [];
     // Masked first, so a regexp can't cut a secret into an unmasked part.
     const lines = output.map((line) =>
       logger.mask(line.replace(COLOR_CODES, ''))
     );
-    const runs = this.matchers.map((matcher) => {
+    const runs = matchers.map((matcher) => {
       const patterns = matcher.config.patterns.map((pattern) =>
         execLines(pattern.regexp, lines, this.timeoutMs)
       );
@@ -491,6 +518,7 @@ export class ProblemMatchers {
         `Removing problem matcher '${matcher.config.owner}': its regexp ${failure}.`
       );
       this.matchers = this.matchers.filter((m) => m !== matcher);
+      this.step = this.step.filter((m) => m !== matcher);
     }
     return found;
   }
@@ -503,12 +531,9 @@ export function formatMatch(match: ProblemMatch): string {
   return `${location ? `${location}: ` : ''}${message}${code ? ` (${code})` : ''}`;
 }
 
-/** Log what the matchers find in `lines`, like `::error::` annotations. */
-export function logProblemMatches(
-  matchers: ProblemMatchers,
-  lines: string[]
-): void {
-  for (const match of matchers.scan(lines)) {
+/** Log matches like `::error::` annotations. */
+export function logProblemMatches(matches: ProblemMatch[]): void {
+  for (const match of matches) {
     const level = { error: 'error', warning: 'warn', notice: 'info' } as const;
     logger[level[match.severity]](formatMatch(match));
   }
@@ -561,11 +586,12 @@ export function matchStepOutput(
   mounts?: ContainerMount[]
 ): void {
   matchers.reset();
+  matchers.beginStep();
   let done = 0;
   for (const command of commands) {
-    logProblemMatches(matchers, lines.slice(done, command.at));
+    logProblemMatches(matchers.scan(lines.slice(done, command.at)));
     applyCommand(matchers, command, workspace, mounts);
     done = command.at;
   }
-  logProblemMatches(matchers, lines.slice(done));
+  logProblemMatches(matchers.scan(lines.slice(done)));
 }

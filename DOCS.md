@@ -1179,7 +1179,7 @@ Workflow commands printed to stdout are interpreted, in both the `::cmd::` and l
 
 Problem matchers work as on GitHub (since v1.8.0; up to v1.7.2 they were hidden). `::add-matcher::<file.json>` turns matching output lines, such as tsc, eslint or gcc messages, into annotations for the rest of the job, until `::remove-matcher owner=<owner>::` or `::remove-matcher::<file.json>`. Output is printed unchanged, then each match is logged as an error, warning or notice (`file:line:column: message (code)`, with the path as the tool printed it). A match doesn't fail the step. A matcher whose regexp times out (1 second, 3 attempts) is removed with a warning, and a file that can't be used gets a warning. The differences from GitHub:
 
-- stdout and stderr aren't interleaved: stderr is matched after stdout, with the matchers registered at the end of stdout, and a multi-line match can't span the two.
+- stdout and stderr aren't interleaved: stderr is matched after stdout, with every matcher that was registered at any point during the step (so one added and removed around a command still sees its errors), and a multi-line match can't span the two.
 - Regexps run as JavaScript regexps. A file with one that doesn't compile is skipped; on GitHub a bad matcher file fails the step.
 - Matcher files are read when the step finishes. A step on the host can name any file. Output from a container (job containers and Docker actions) can only name files in the workspace or in the directory SecureCI mounts for actions and file commands, also after following symlinks, so a file in the container's `/tmp` (`$RUNNER_TEMP`) isn't read. Files must be at most 1 MiB.
 
