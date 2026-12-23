@@ -64,6 +64,8 @@ export interface Job {
   /** Let the job (or a matrix combination) fail without failing the run. */
   'continue-on-error'?: boolean | string;
   concurrency?: Concurrency;
+  /** Deployment environment. Not applied in local runs. */
+  environment?: string | { name: string; url?: string };
 }
 
 /** `jobs.<id>.container`: the image (and env) the job's steps run in. */

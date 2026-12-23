@@ -43,12 +43,14 @@ export function validatePipelineContract(
     recurse?: ContractRecurse;
     offline?: boolean;
     files?: FileSource;
+    onUninspected?: (uses: string) => void;
   } = {}
 ): Promise<ValidationResult> {
   return core.validatePipelineContract(parsed, spec, {
     recurse: options.recurse,
     files: options.files ?? diskFiles,
     fetchRemote: cachedFetcher(options.offline ?? false),
-    warn: warnOnCycle
+    warn: warnOnCycle,
+    onUninspected: options.onUninspected
   });
 }

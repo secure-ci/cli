@@ -186,6 +186,7 @@ multi-line values work in double quotes
   2. `--container-image`, for every job.
   3. The job's `runs-on` label, mapped to a runner-like image: `ubuntu-latest` → `catthehacker/ubuntu:act-latest`, `ubuntu-24.04` / `22.04` / `20.04` → `catthehacker/ubuntu:act-24.04` / `act-22.04` / `act-20.04` (the images nektos/act uses, with Node.js, git, curl and common runner tools). Add or override labels with `runner-images` in the config file (below).
   4. `container-image` from the config file, else `catthehacker/ubuntu:act-22.04`, for labels with no mapping (self-hosted, custom), with a warning. `windows-*` / `macos-*` jobs also run in this Linux image, with a warning.
+- In a container, each job is also warned about once for what won't work on Linux (since v1.8.0; up to v1.7.2 only the image warning above was printed), naming the steps: `shell: cmd` or `shell: powershell` (from the step or `defaults.run`; on any job); on `windows-*` / `macos-*` jobs, `shell: pwsh` (it works only if the image has PowerShell) and `run:` scripts with a drive path such as `C:\`, `/Users/runner` or `/Applications/`; and on `windows-*` jobs, `run:` steps with no shell, which GitHub runs with `pwsh` but here run with `bash`. These are warnings only. Steps inside composite actions aren't inspected.
 - The runner images are large (about 2 GB unpacked) and pulled on first use.
 - JavaScript actions run with the image's own `node`. If an image has no Node.js (e.g. a plain `ubuntu:22.04` via `--container-image`), they fail with a clear error.
 - `jobs.<id>.services` are supported: see [Service Containers](#service-containers-jobsidservices).
@@ -619,7 +620,7 @@ secureci validate .github/workflows/deploy.yml \
 
 ### Governance policy limitations (v1 scope)
 
-- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched.
+- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched. Text output then warns once per `validate` run, with the number of distinct references that weren't inspected (`docker://` ones don't count; with `--contract-recurse none`, local ones do; since v1.8.0; up to v1.7.2 nothing was printed). `--format json` and `sarif` output, validity and exit codes are unaffected.
 - **`strategy.matrix` jobs** are checked once against the job's `steps:` as authored, not once per combination: `uses:` can't contain expressions, so a matrix can only change _whether_ steps run (via `if:`), not which actions they use.
 - **`if:` conditions** are decided only from what's known without running the workflow, tried for each of the workflow's triggers (a step's `if:` and those of its job, composite actions and called workflows are combined per trigger; since v1.1.0). A condition is decided only when it is for **every** trigger:
   - constants, `success()` / `always()`, and `github.event_name`;
@@ -1066,6 +1067,9 @@ secureci config set parallel 2                       # persist a default
   - `--concurrency github`: as on GitHub, each group has at most one running and one pending job. A newer pending job **cancels** the older pending one, and with `cancel-in-progress: true` a newcomer cancels the running one. So three matrix combinations in one group run the first and the last, and the middle one is `cancelled`. Cancelled jobs are reported as such and the run fails, as with fail-fast.
   - Set a default with `secureci config set concurrency github`.
 - **Workflow-level `concurrency:`** isn't applied: a local run has no other runs to queue behind or cancel. The run notes this once at the start.
+- **Deployment `environment:`** isn't applied: environment-scoped secrets and vars aren't loaded (pass them with `--secret` / `--var`) and protection rules aren't applied. The run notes once, at the start, which jobs declare it (since v1.8.0; up to v1.7.2 it was ignored silently).
+- **`id-token: write`** gets no OIDC token in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail. The run warns once, at the start, naming the jobs whose effective `permissions:` set `id-token: write` explicitly (`write-all` doesn't count; since v1.8.0; up to v1.7.2 there was no warning).
+  Both follow `--job`, and a called reusable workflow reports its own jobs.
 - **Logs:** when more than one job can run at a time, every line is prefixed with its job's label, e.g. `[build (node: 20)] [INFO] Running: npm test` (a called workflow's jobs as `[call / build]`). Each job still logs its own step results and its `Job summary (<label>)`. With `--parallel 1`, or a single job, output has no prefixes and is the same as before.
 - The run's results list jobs in workflow order, whichever finished first.
 - On the host, a cancelled step's processes are killed with the step's shell; a JavaScript or Docker action that is running when its job is cancelled finishes first.

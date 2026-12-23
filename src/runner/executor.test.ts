@@ -5671,4 +5671,161 @@ jobs:
       expect(result.jobs[0].steps[0].output).toContain('ctx=macOS env=macOS');
     });
   });
+
+  describe('what a local run leaves out (#89)', () => {
+    let dir: string;
+    let logSpy: ReturnType<typeof vi.spyOn>;
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-leftout-'));
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    function write(lines: string[], name = 'wf.yml'): string {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, lines.join('\n'));
+      return file;
+    }
+    const printed = (
+      spy: ReturnType<typeof vi.spyOn>,
+      text: string
+    ): string[] =>
+      spy.mock.calls
+        .flat()
+        .map(String)
+        .filter((line) => line.includes(text));
+
+    const declaring = [
+      'name: L',
+      'on: push',
+      'permissions: { id-token: write }',
+      'jobs:',
+      '  build:',
+      '    runs-on: ubuntu-latest',
+      '    steps: [{ run: echo a }]',
+      '  deploy:',
+      '    runs-on: ubuntu-latest',
+      '    environment: { name: prod, url: https://example.com }',
+      '    steps: [{ run: echo b }]',
+      '  locked:',
+      '    runs-on: ubuntu-latest',
+      '    environment: staging',
+      '    permissions: { contents: read }',
+      '    steps: [{ run: echo c }]',
+      '  all:',
+      '    runs-on: ubuntu-latest',
+      '    permissions: write-all',
+      '    steps: [{ run: echo d }]'
+    ];
+
+    it('notes environment: once, and warns about id-token: write', async () => {
+      const result = await executeWorkflow(write(declaring), {
+        containerRuntime: 'host'
+      });
+
+      expect(result.success).toBe(true);
+      const notes = printed(logSpy, "environment: isn't applied");
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain(
+        "environment: isn't applied in a local run (jobs.deploy, jobs.locked): environment secrets and vars aren't loaded (pass them with --secret/--var) and protection rules aren't applied"
+      );
+      // Job permissions replace the workflow's; write-all doesn't count.
+      const warnings = printed(warnSpy, 'id-token: write');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(
+        'id-token: write (jobs.build, jobs.deploy): no OIDC token is issued in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail'
+      );
+    });
+
+    it('mentions only the job selected with --job', async () => {
+      await executeWorkflow(write(declaring), {
+        containerRuntime: 'host',
+        job: 'locked'
+      });
+
+      expect(printed(logSpy, "environment: isn't")[0]).toContain(
+        '(jobs.locked)'
+      );
+      expect(printed(warnSpy, 'id-token')).toEqual([]);
+    });
+
+    it('reports a called workflow once per run, under its file name', async () => {
+      write(
+        [
+          'name: Called',
+          'on: workflow_call',
+          'jobs:',
+          '  ship:',
+          '    runs-on: ubuntu-latest',
+          '    environment: prod',
+          '    permissions: { id-token: write }',
+          '    steps: [{ run: echo s }]'
+        ],
+        'release.yml'
+      );
+      const result = await executeWorkflow(
+        write([
+          'name: Caller',
+          'on: push',
+          'jobs:',
+          '  release:',
+          '    strategy: { matrix: { n: [1, 2] } }',
+          '    uses: ./release.yml'
+        ]),
+        { containerRuntime: 'host' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(printed(logSpy, "environment: isn't")).toEqual([
+        expect.stringContaining('(jobs.ship in release.yml)')
+      ]);
+      expect(printed(warnSpy, 'id-token')).toEqual([
+        expect.stringContaining('(jobs.ship in release.yml)')
+      ]);
+    });
+
+    const windows = [
+      'name: W',
+      'on: push',
+      'jobs:',
+      '  test:',
+      '    strategy: { matrix: { n: [1, 2], os: [windows-latest] } }',
+      '    runs-on: ${{ matrix.os }}',
+      '    steps:',
+      '      - { name: Build, shell: cmd, run: dir }',
+      '      - { id: t, run: echo t }'
+    ];
+
+    it('warns once per job about Windows shells in a container', async () => {
+      resolveContainerRuntimeMock.mockResolvedValue(fakeJobContainerRuntime());
+
+      const result = await executeWorkflow(write(windows), {
+        containerRuntime: 'docker'
+      });
+
+      expect(result.success).toBe(true);
+      expect(printed(warnSpy, 'shell: cmd')).toEqual([
+        expect.stringContaining(
+          'jobs.test: shell: cmd doesn\'t exist on Linux, so these steps will fail: "Build"'
+        )
+      ]);
+      expect(printed(warnSpy, 'with pwsh on Windows')).toEqual([
+        expect.stringContaining('"t"')
+      ]);
+      expect(printed(warnSpy, 'only Linux containers')).not.toEqual([]);
+    });
+
+    it('says nothing about Windows shells in host mode', async () => {
+      await executeWorkflow(write(windows), { containerRuntime: 'host' });
+
+      expect(printed(warnSpy, 'on Linux')).toEqual([]);
+      expect(printed(warnSpy, 'with pwsh')).toEqual([]);
+    });
+  });
 });

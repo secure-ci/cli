@@ -192,7 +192,8 @@ The CLI aims for high runner fidelity, but it is not the GitHub runner. The main
 things to know:
 
 - **Linux containers only.** `windows-*` / `macos-*` jobs run in a Linux image
-  with a warning.
+  with a warning, and the run warns about shells and paths that won't work
+  there (since v1.8.0; up to v1.7.2 only the image warning was printed).
 - **Jobs running in parallel share your working copy** by default. Each job has
   its own container, but every job mounts the same directory, so jobs that
   write the same files (e.g. `node_modules`) can collide; pass
@@ -212,11 +213,13 @@ things to know:
   temporary login removed right after the pull; otherwise use `docker login`.
 - **Not emulated:** deployment `environment:` (protection rules and
   environment-scoped secrets/vars: pass them with `--secret`/`--var`), and OIDC
-  tokens for `id-token: write`.
+  tokens for `id-token: write`. The run says which jobs are affected (since
+  v1.8.0; up to v1.7.2 it didn't).
 - **Policy checks** decide `if:` conditions only from the workflow's triggers
   (`github.event_name`, and `github.ref` / `inputs` where the triggers pin
   them) and, without `--contract-recurse all`, don't look inside _remote_
-  composite actions / reusable workflows.
+  composite actions / reusable workflows (text output says how many, since
+  v1.8.0; up to v1.7.2 it didn't).
 
 The exact scope of each is documented in
 [DOCS.md](DOCS.md#governance-policy-limitations-v1-scope).

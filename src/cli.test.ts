@@ -79,6 +79,82 @@ describe('secureci validate --contract', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
+  describe('references the policy check did not inspect (#89)', () => {
+    const NOT_INSPECTED = /inspected/g;
+    let contract: string;
+    let other: string;
+    let localOnly: string;
+
+    beforeAll(() => {
+      contract = write('empty-contract.yml', '{}\n');
+      other = write(
+        'other.yml',
+        [
+          'name: Other',
+          'on: push',
+          'jobs:',
+          '  build:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - uses: actions/checkout@v4',
+          '      - uses: docker://alpine:3.20'
+        ].join('\n')
+      );
+      localOnly = write(
+        'local-only.yml',
+        [
+          'name: Local',
+          'on: push',
+          'jobs:',
+          '  build:',
+          '    uses: ./.github/workflows/missing.yml'
+        ].join('\n')
+      );
+    });
+
+    function validate(args: string[]) {
+      return spawnSync(
+        'node',
+        [cliPath, 'validate', '--offline', '--contract', contract, ...args],
+        { encoding: 'utf-8' }
+      );
+    }
+
+    it('warns once per run with the number of distinct remote references', () => {
+      const result = validate([workflow, other]);
+      expect(result.status).toBe(0);
+      const output = result.stdout + result.stderr;
+      expect(output.match(NOT_INSPECTED)).toHaveLength(1);
+      expect(output).toContain(
+        "Governance policy: 3 remote actions or reusable workflows weren't inspected, only the references themselves; pass --contract-recurse all to check inside them"
+      );
+    });
+
+    it('counts local references too with --contract-recurse none', () => {
+      const result = validate(['--contract-recurse', 'none', localOnly]);
+      expect(result.stdout + result.stderr).toContain(
+        "Governance policy: 1 action or reusable workflow wasn't inspected, local ones included (--contract-recurse none); pass --contract-recurse all to check inside it"
+      );
+    });
+
+    it('says nothing when everything was inspected', () => {
+      const all = validate(['--contract-recurse', 'all', other]);
+      const local = validate([localOnly]);
+      for (const result of [all, local]) {
+        expect(result.stdout + result.stderr).not.toContain('inspected,');
+        expect(result.stdout + result.stderr).not.toContain("n't inspected (");
+      }
+      expect(local.stdout + local.stderr).not.toContain('Governance policy: ');
+    });
+
+    it.each(['json', 'sarif'])('adds nothing to %s output', (format) => {
+      const result = validate(['--format', format, workflow]);
+      expect(result.status).toBe(0);
+      expect(result.stdout + result.stderr).not.toMatch(NOT_INSPECTED);
+      expect(() => JSON.parse(result.stdout)).not.toThrow();
+    });
+  });
+
   it('passes when the workflow satisfies the contract', () => {
     const contract = write(
       'good-contract.yml',

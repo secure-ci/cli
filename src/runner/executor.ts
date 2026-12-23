@@ -52,9 +52,11 @@ import {
   startJobContainer,
   stopJobContainer,
   clearIsolatedWorkspace,
-  startJobServices
+  startJobServices,
+  runsOnLabels
 } from './job-container';
 import { executeStep } from './steps';
+import { platformWarnings, unsupportedFeatures } from './local-limits';
 import { parseFileForRun } from './workflow-overrides';
 import { createIsolatedWorkspace, removeIsolatedWorkspace } from './checkout';
 import {
@@ -90,6 +92,11 @@ export interface RunInternals {
   signal?: AbortSignal;
   /** The run's `concurrency:` groups, shared by called workflows' jobs. */
   groups?: ConcurrencyGroups;
+  /**
+   * Notes and warnings already printed, so a workflow called more than once
+   * (a matrix call) doesn't repeat them.
+   */
+  reported?: Set<string>;
 }
 
 /**
@@ -245,6 +252,37 @@ export async function executeWorkflow(
         new ConcurrencyGroups(concurrencyMode, (message) =>
           logger.info(message)
         );
+
+      const reported = internal.reported ?? new Set<string>();
+      /** Whether `what` wasn't yet reported for this workflow file. */
+      const firstTime = (what: string): boolean => {
+        const key = `${path.resolve(filePath)}\n${what}`;
+        if (reported.has(key)) return false;
+        reported.add(key);
+        return true;
+      };
+      if (firstTime('unsupported features')) {
+        const { environment, idToken } = unsupportedFeatures(
+          parsed.file,
+          Object.keys(parsed.file.jobs).filter(
+            (id) => !options.job || id === options.job
+          )
+        );
+        // In a called workflow, job ids alone wouldn't say which file.
+        const where = internal.reported ? ` in ${path.basename(filePath)}` : '';
+        const named = (ids: string[]): string =>
+          `${ids.map((id) => `jobs.${id}`).join(', ')}${where}`;
+        if (environment.length > 0) {
+          logger.info(
+            `environment: isn't applied in a local run (${named(environment)}): environment secrets and vars aren't loaded (pass them with --secret/--var) and protection rules aren't applied`
+          );
+        }
+        if (idToken.length > 0) {
+          logger.warn(
+            `id-token: write (${named(idToken)}): no OIDC token is issued in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail`
+          );
+        }
+      }
 
       options = {
         ...options,
@@ -457,7 +495,7 @@ export async function executeWorkflow(
                       filePath,
                       options,
                       { ...jobIfCtx, matrix: matrixValues },
-                      { slots, signal, groups }
+                      { slots, signal, groups, reported }
                     );
                     const cancelled = !reusableResult.success && signal.aborted;
                     unitResults[combinationIndex] = cancelled
@@ -626,6 +664,16 @@ export async function executeWorkflow(
 
                 if (!runtime.container) {
                   warnUnsandboxedActions(job.steps ?? [], jobCtx, options);
+                } else {
+                  for (const warning of platformWarnings(
+                    jobId,
+                    job,
+                    runsOnLabels(job['runs-on'], jobCtx),
+                    parsed.file.defaults?.run?.shell
+                  )) {
+                    // Once per job, however many matrix combinations.
+                    if (firstTime(warning)) logger.warn(warning);
+                  }
                 }
 
                 try {

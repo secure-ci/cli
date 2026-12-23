@@ -1428,6 +1428,9 @@ async function runValidate(
     }
   }
 
+  // Distinct across all files, for one warning per run (text mode only).
+  const uninspected = new Set<string>();
+
   // One lookup per repository across all files (and a 24h disk cache).
   const { entries, advisories } = contractError
     ? {
@@ -1443,6 +1446,7 @@ async function runValidate(
           : undefined,
         recurse,
         offline,
+        onUninspected: (uses) => uninspected.add(uses),
         advisories: new AdvisoryChecker({ offline }),
         onStage: (stage, file) =>
           say(() =>
@@ -1479,7 +1483,26 @@ async function runValidate(
       else logger.error(line);
     }
   }
+  // A wrapper that wasn't looked inside can hide a forbidden action.
+  if (uninspected.size > 0) {
+    logger.warn(uninspectedWarning(uninspected.size, recurse));
+  }
   if (!allValid) process.exit(1);
+}
+
+/** What the policy check didn't look inside, and how to make it. */
+function uninspectedWarning(count: number, recurse: ContractRecurse): string {
+  const one = count === 1;
+  // With none, local references are skipped too.
+  const remote = recurse === 'none' ? '' : 'remote ';
+  const what = one
+    ? `${remote}action or reusable workflow wasn't`
+    : `${remote}actions or reusable workflows weren't`;
+  const why =
+    recurse === 'none'
+      ? ', local ones included (--contract-recurse none)'
+      : `, only the ${one ? 'reference itself' : 'references themselves'}`;
+  return `Governance policy: ${count} ${what} inspected${why}; pass --contract-recurse all to check inside ${one ? 'it' : 'them'}`;
 }
 
 async function runInit(options: {

@@ -293,6 +293,23 @@ async function pullWithCredentials(
   return true;
 }
 
+/** The labels of `runs-on`, in any of its forms, with expressions resolved. */
+export function runsOnLabels(
+  runsOn: Job['runs-on'],
+  ctx: ExpressionContext
+): string[] {
+  const raw: unknown = runsOn;
+  return (
+    Array.isArray(raw)
+      ? raw
+      : raw && typeof raw === 'object'
+        ? [(raw as { labels?: unknown }).labels ?? []].flat()
+        : [raw]
+  )
+    .filter((label): label is string => typeof label === 'string')
+    .map((label) => substituteExpressions(label, ctx));
+}
+
 /**
  * The image for a job's `runs-on`: the first label with a mapping in
  * `runner-images` (or the built-in one), else the default image, with a
@@ -304,16 +321,7 @@ export function runnerImage(
   options: RunOptions
 ): string {
   const fallback = options.defaultContainerImage || DEFAULT_CONTAINER_IMAGE;
-  const raw: unknown = runsOn;
-  const labels = (
-    Array.isArray(raw)
-      ? raw
-      : raw && typeof raw === 'object'
-        ? [(raw as { labels?: unknown }).labels ?? []].flat()
-        : [raw]
-  )
-    .filter((label): label is string => typeof label === 'string')
-    .map((label) => substituteExpressions(label, ctx));
+  const labels = runsOnLabels(runsOn, ctx);
   if (labels.length === 0) return fallback;
 
   const mapping = { ...DEFAULT_RUNNER_IMAGES, ...options.runnerImages };

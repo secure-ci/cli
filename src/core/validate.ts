@@ -32,6 +32,8 @@ export interface ValidateFileOptions {
   fetchRemote?: ContractFetcher;
   /** Told about a `needs:` cycle the contract check works around. */
   warn?: (message: string) => void;
+  /** See ContractOptions.onUninspected. */
+  onUninspected?: (uses: string) => void;
   /** Without one, advisories aren't checked. */
   advisories?: AdvisorySource;
   /** Called as each stage starts (the CLI narrates them in text mode). */
@@ -82,7 +84,8 @@ export async function validateFile(
         recurse: options.recurse,
         files,
         fetchRemote: options.fetchRemote,
-        warn: options.warn
+        warn: options.warn,
+        onUninspected: options.onUninspected
       });
       result = mergeValidationResults(result, contractResult);
     }
