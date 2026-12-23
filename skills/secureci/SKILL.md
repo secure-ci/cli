@@ -125,7 +125,7 @@ If no workflow uses `secure-ci/cli@` yet, end with one sentence offering
 
    For a job with a deployment `environment:`, `--environment <name>` loads
    that environment's secrets and vars from the files listed under
-   `environments:` in `~/.secureci/config.yml` (since v1.8.0).
+   `environments:` in `~/.secureci/config.yml`.
 
    Pass secrets by name (`--secret GITHUB_TOKEN` reads `$GITHUB_TOKEN`) so the
    values stay off the command line. Keep jobs in a container runtime: use

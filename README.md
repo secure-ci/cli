@@ -146,8 +146,7 @@ in the job reuses it, so tools and files from earlier steps persist.
   config.
 - **Profiles** (`secureci.yml`, `--profile dev`) — swap a private self-hosted
   `runs-on`, job container image or service image for ones you can reach, plus
-  per-profile env, vars and settings, without editing the workflow (since
-  v1.3.0).
+  per-profile env, vars and settings, without editing the workflow.
 - **Service containers** (`jobs.<id>.services`) — databases, caches and other
   sidecars start before the job, join its network (reachable by hostname like
   `postgres:5432`), wait for health checks, and are torn down with the job.
@@ -193,7 +192,7 @@ things to know:
 
 - **Linux containers only.** `windows-*` / `macos-*` jobs run in a Linux image
   with a warning, and the run warns about shells and paths that won't work
-  there (since v1.8.0; up to v1.7.2 only the image warning was printed).
+  there.
 - **Jobs running in parallel share your working copy** by default. Each job has
   its own container, but every job mounts the same directory, so jobs that
   write the same files (e.g. `node_modules`) can collide; pass
@@ -212,15 +211,13 @@ things to know:
 - **Container `credentials:`** are used only with `--registry-login`, through a
   temporary login removed right after the pull; otherwise use `docker login`.
 - **Deployment `environment:`** secrets and vars are loaded from files you name
-  in your own config, with `run --environment <name>` (since v1.8.0).
+  in your own config, with `run --environment <name>`.
 - **Not emulated:** environment protection rules and `environment.url`, and
-  OIDC tokens for `id-token: write`. The run says which jobs are affected
-  (since v1.8.0; up to v1.7.2 it didn't).
+  OIDC tokens for `id-token: write`. The run says which jobs are affected.
 - **Policy checks** decide `if:` conditions only from the workflow's triggers
   (`github.event_name`, and `github.ref` / `inputs` where the triggers pin
   them) and, without `--contract-recurse all`, don't look inside _remote_
-  composite actions / reusable workflows (text output says how many, since
-  v1.8.0; up to v1.7.2 it didn't).
+  composite actions / reusable workflows (text output says how many).
 
 The exact scope of each is documented in
 [DOCS.md](DOCS.md#governance-policy-limitations-v1-scope).
