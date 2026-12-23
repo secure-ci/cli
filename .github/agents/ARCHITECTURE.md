@@ -79,6 +79,7 @@ src/
 │   ├── expression.ts      # ${{ ... }} evaluation + if: validation
 │   ├── hash-files.ts      # hashFiles() and glob matching
 │   ├── runner-env.ts      # GITHUB_*/RUNNER_* env, file + workflow commands
+│   ├── problem-matcher.ts # ::add-matcher:: files and matching step output
 │   ├── shell.ts           # shell: handling, argument splitting
 │   ├── container-runtime.ts# Docker/Podman/containerd (nerdctl) CLI driver
 │   └── action-fetcher.ts  # Fetch + cache remote actions by commit SHA
@@ -172,7 +173,7 @@ by concern:
   built-ins), with `node-action.ts` and `docker-action.ts` for the other action
   types. `checkout.ts` and `builtin-actions.ts` are local stand-ins for
   `actions/checkout`, artifacts and cache.
-- **Support:** `expression.ts`, `hash-files.ts`, `runner-env.ts`, `shell.ts`,
+- **Support:** `expression.ts`, `hash-files.ts`, `runner-env.ts`, `problem-matcher.ts`, `shell.ts`,
   `container-runtime.ts`, `action-fetcher.ts`.
 
 `steps.ts` and `actions.ts` import each other (composite actions run steps); every

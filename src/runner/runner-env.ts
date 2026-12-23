@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { GithubContext } from './expression';
+import type { MatcherCommand } from './problem-matcher';
 
 /**
  * Parse a runner "file command" file (`$GITHUB_OUTPUT`, `$GITHUB_ENV`,
@@ -142,6 +143,8 @@ export interface WorkflowCommandResult {
   outputs: Record<string, string>;
   state: Record<string, string>;
   annotations: WorkflowCommandAnnotation[];
+  /** `::add-matcher::` / `::remove-matcher::`, placed within `text`. */
+  matcherCommands: MatcherCommand[];
 }
 
 function unescapeData(value: string): string {
@@ -170,8 +173,8 @@ function parseProperties(raw: string | undefined): Record<string, string> {
  * Interpret GitHub Actions workflow commands (`::add-mask::`,
  * `::set-output`, `::save-state`, `::warning::`, `::group::`, ...) written
  * to a step's stdout, in both the `::cmd::` and legacy `##[cmd]` syntax.
- * Problem matchers and `::echo::` have no local effect and are hidden;
- * nothing is interpreted between `::stop-commands::<token>` and
+ * Problem matcher commands are only collected (see matchStepOutput);
+ * `::echo::` has no local effect and is hidden. Nothing is interpreted between `::stop-commands::<token>` and
  * `::<token>::`. Unknown commands are left in the text.
  * https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions
  */
@@ -181,7 +184,8 @@ export function processWorkflowCommands(stdout: string): WorkflowCommandResult {
     masks: [],
     outputs: {},
     state: {},
-    annotations: []
+    annotations: [],
+    matcherCommands: []
   };
   const kept: string[] = [];
   let stopToken: string | undefined;
@@ -228,6 +232,13 @@ export function processWorkflowCommands(stdout: string): WorkflowCommandResult {
       case 'endgroup':
       case 'add-matcher':
       case 'remove-matcher':
+        result.matcherCommands.push({
+          action: command === 'add-matcher' ? 'add' : 'remove',
+          at: kept.length,
+          file: data,
+          owner: props.owner
+        });
+        break;
       case 'echo':
         break;
       default:

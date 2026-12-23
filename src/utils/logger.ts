@@ -51,7 +51,8 @@ class Logger {
     this.secrets.clear();
   }
 
-  private mask(text: string): string {
+  /** `text` with the registered secrets replaced by `***`. */
+  mask(text: string): string {
     if (this.secrets.size === 0) return text;
     let masked = text;
     for (const secret of this.secrets) {

@@ -29,7 +29,8 @@ import {
   hostHasBash,
   fileCommandEnv,
   containerRunnerEnv,
-  finishStepOutput
+  finishStepOutput,
+  logStepStderr
 } from './job-runtime';
 import { executeAction } from './actions';
 
@@ -188,7 +189,7 @@ export async function executeStep(
 
         const { outputs } = finishStepOutput(stdout, files, runtime);
         if (stderr) {
-          logger.warn(stderr.trim());
+          logStepStderr(stderr, 'warn', runtime);
         }
 
         logger.success(`Step completed: ${displayName}`);
@@ -216,7 +217,7 @@ export async function executeStep(
 
         const { outputs } = finishStepOutput(error.stdout, files, runtime);
         if (error.stderr) {
-          logger.error(error.stderr.trim());
+          logStepStderr(error.stderr, 'error', runtime);
         }
 
         return {
@@ -305,7 +306,7 @@ export async function executeInJobContainer(
 
     const { outputs } = finishStepOutput(result.stdout, files, runtime);
     if (result.stderr) {
-      logger[result.success ? 'warn' : 'error'](result.stderr.trim());
+      logStepStderr(result.stderr, result.success ? 'warn' : 'error', runtime);
     }
 
     if (result.timedOut) {

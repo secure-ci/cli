@@ -139,7 +139,7 @@ describe('runner-env', () => {
       expect(result.text).toBe('not ::a-command:: here');
     });
 
-    it('hides problem-matcher and echo commands, in both syntaxes (#36)', () => {
+    it('collects problem-matcher commands and hides them and echo, in both syntaxes', () => {
       const result = processWorkflowCommands(
         [
           '##[add-matcher]/tmp/tsc.json',
@@ -147,10 +147,17 @@ describe('runner-env', () => {
           '::remove-matcher owner=tsc::',
           '::echo::on',
           '##[warning]legacy syntax',
-          'kept'
+          'kept',
+          '::remove-matcher::%2Ftmp/x.json'
         ].join('\n')
       );
       expect(result.text).toBe('kept');
+      expect(result.matcherCommands).toEqual([
+        { action: 'add', at: 0, file: '/tmp/tsc.json' },
+        { action: 'add', at: 0, file: '/tmp/eslint.json' },
+        { action: 'remove', at: 0, file: '', owner: 'tsc' },
+        { action: 'remove', at: 1, file: '%2Ftmp/x.json' }
+      ]);
       expect(result.annotations).toEqual([
         { level: 'warning', message: 'legacy syntax' }
       ]);

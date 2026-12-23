@@ -24,6 +24,13 @@ import {
   readStepFiles,
   StepFiles
 } from './runner-env';
+import {
+  containerMounts,
+  ContainerMount,
+  logProblemMatches,
+  matchStepOutput,
+  ProblemMatchers
+} from './problem-matcher';
 
 /** A JavaScript action's `post:` script, queued to run at job end. */
 export interface PostStep {
@@ -48,6 +55,8 @@ export interface JobRuntime {
   env: Record<string, string>;
   /** `$GITHUB_PATH` additions, most recent first. */
   path: string[];
+  /** Problem matchers added by the job's steps (`::add-matcher::`). */
+  matchers: ProblemMatchers;
   postSteps: PostStep[];
   /** Set when the job's steps run in a container (see startJobContainer). */
   container?: JobContainerHandle;
@@ -195,6 +204,7 @@ export function createJobRuntime(
     eventPath,
     env: {},
     path: [],
+    matchers: new ProblemMatchers(),
     postSteps: [],
     defaults,
     summary: '',
@@ -284,13 +294,17 @@ export function containerRunnerEnv(
 /**
  * Handle a finished step's stdout and file commands: register
  * `::add-mask::` values before anything is logged, log the remaining
- * output, and fold `$GITHUB_ENV` / `$GITHUB_PATH` changes into the job
- * runtime. Returns the step's outputs and saved state.
+ * output and what the problem matchers find in it, and fold `$GITHUB_ENV` /
+ * `$GITHUB_PATH` changes into the job runtime. `mounts` is set when the
+ * output came from a container (by default, the job's). Returns the step's
+ * outputs and saved state.
  */
 export function finishStepOutput(
   stdout: string | undefined,
   files: StepFiles,
-  runtime: JobRuntime
+  runtime: JobRuntime,
+  mounts: ContainerMount[] | undefined = runtime.container &&
+    containerMounts(runtime.workspace, runtime.container.exchangeDir)
 ): { outputs: Record<string, string>; state: Record<string, string> } {
   const commands = processWorkflowCommands(stdout || '');
   commands.masks.forEach((mask, i) =>
@@ -310,6 +324,13 @@ export function finishStepOutput(
   if (text) {
     logger.info(text);
   }
+  matchStepOutput(
+    runtime.matchers,
+    commands.text.split('\n'),
+    commands.matcherCommands,
+    runtime.workspace,
+    mounts
+  );
 
   const fileResults = readStepFiles(files);
   runtime.summary += fileResults.summary;
@@ -320,6 +341,21 @@ export function finishStepOutput(
     outputs: { ...fileResults.outputs, ...commands.outputs },
     state: { ...fileResults.state, ...commands.state }
   };
+}
+
+/**
+ * Log a step's stderr, then what the problem matchers find in it. Call after
+ * finishStepOutput, which registers the masks and the step's matchers. The
+ * streams aren't interleaved here, so stderr is matched on its own.
+ */
+export function logStepStderr(
+  stderr: string,
+  level: 'warn' | 'error',
+  runtime: JobRuntime
+): void {
+  logger[level](stderr.trim());
+  runtime.matchers.reset();
+  logProblemMatches(runtime.matchers, stderr.split(/\r?\n/));
 }
 
 /** The action a composite action's steps run inside, for stepActionEnv. */

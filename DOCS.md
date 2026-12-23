@@ -1175,7 +1175,13 @@ Steps can write to `$GITHUB_OUTPUT` to expose values to later steps via `${{ ste
 
 Every step (`run:`, JavaScript and Docker actions) gets its own `$GITHUB_OUTPUT`, `$GITHUB_ENV`, `$GITHUB_PATH`, `$GITHUB_STATE` and `$GITHUB_STEP_SUMMARY` files. Values written to `$GITHUB_ENV` and directories written to `$GITHUB_PATH` are available to all later steps in the job (`$GITHUB_ENV` values also appear in `${{ env.* }}`). What steps write to `$GITHUB_STEP_SUMMARY` is printed at the end of the job.
 
-Workflow commands printed to stdout are interpreted, in both the `::cmd::` and legacy `##[cmd]` syntax: `::add-mask::`, `::set-output`, `::save-state`, `::warning::`, `::error::`, `::notice::`, `::debug::`, `::group::`/`::endgroup::` and `::stop-commands::<token>` (nothing is interpreted until `::<token>::`). Problem matchers (`::add-matcher::`, `::remove-matcher::`) and `::echo::` are hidden.
+Workflow commands printed to stdout are interpreted, in both the `::cmd::` and legacy `##[cmd]` syntax: `::add-mask::`, `::set-output`, `::save-state`, `::warning::`, `::error::`, `::notice::`, `::debug::`, `::group::`/`::endgroup::` and `::stop-commands::<token>` (nothing is interpreted until `::<token>::`). `::echo::` is hidden.
+
+Problem matchers work as on GitHub (since v1.8.0; up to v1.7.2 they were hidden). `::add-matcher::<file.json>` turns matching output lines, such as tsc, eslint or gcc messages, into annotations for the rest of the job, until `::remove-matcher owner=<owner>::` or `::remove-matcher::<file.json>`. Output is printed unchanged, then each match is logged as an error, warning or notice (`file:line:column: message (code)`, with the path as the tool printed it). A match doesn't fail the step. A matcher whose regexp times out (1 second, 3 attempts) is removed with a warning, and a file that can't be used gets a warning. The differences from GitHub:
+
+- stdout and stderr aren't interleaved: stderr is matched after stdout, with the matchers registered at the end of stdout, and a multi-line match can't span the two.
+- Regexps run as JavaScript regexps. A file with one that doesn't compile is skipped; on GitHub a bad matcher file fails the step.
+- Matcher files are read when the step finishes. A step on the host can name any file. Output from a container (job containers and Docker actions) can only name files in the workspace or in the directory SecureCI mounts for actions and file commands, also after following symlinks, so a file in the container's `/tmp` (`$RUNNER_TEMP`) isn't read. Files must be at most 1 MiB.
 
 Composite actions don't get the `secrets` context, as on GitHub: pass secrets to them as inputs.
 
@@ -1317,6 +1323,7 @@ src/
 │   ├── expression.ts         # ${{ ... }} expression evaluation
 │   ├── hash-files.ts         # hashFiles() and glob matching
 │   ├── runner-env.ts         # GITHUB_*/RUNNER_* env, file and workflow commands
+│   ├── problem-matcher.ts    # ::add-matcher:: annotations
 │   ├── shell.ts              # shell: handling, argument splitting
 │   ├── container-runtime.ts  # Docker/Podman/containerd CLI driver
 │   └── action-fetcher.ts     # Fetch and cache remote actions by commit

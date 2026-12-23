@@ -15,8 +15,10 @@ import {
   effectiveTimeout,
   fileCommandEnv,
   containerRunnerEnv,
-  finishStepOutput
+  finishStepOutput,
+  logStepStderr
 } from './job-runtime';
+import { containerMounts } from './problem-matcher';
 import { protectedWorkspacePaths } from './job-container';
 import { inputEnvName } from './node-action';
 
@@ -155,9 +157,15 @@ export async function executeDockerAction(
       networkDisabled: options.networkDisabled === true
     });
 
-    const { outputs } = finishStepOutput(result.stdout, files, runtime);
+    // Container output even in a host-mode job, with this action's mounts.
+    const { outputs } = finishStepOutput(
+      result.stdout,
+      files,
+      runtime,
+      containerMounts(runtime.workspace, exchangeDir)
+    );
     if (result.stderr) {
-      logger[result.success ? 'warn' : 'error'](result.stderr.trim());
+      logStepStderr(result.stderr, result.success ? 'warn' : 'error', runtime);
     }
 
     if (result.timedOut) {
