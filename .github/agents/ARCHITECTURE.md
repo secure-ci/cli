@@ -67,6 +67,7 @@ src/
 │   ├── job-plan.ts        # Matrix expansion + needs: topological sort (pure)
 │   ├── scheduler.ts       # --parallel slots, job graph, matrix max-parallel/fail-fast, concurrency: groups (pure)
 │   ├── github-context.ts  # github context, event payload, typed inputs
+│   ├── environment.ts     # --environment: load its files, overlay them on matching jobs
 │   ├── job-runtime.ts     # Per-job state (JobRuntime), step files, post steps
 │   ├── job-container.ts   # Job container, runs-on→image mapping, services, cleanup
 │   ├── steps.ts           # run: steps (host or job container)
@@ -78,6 +79,7 @@ src/
 │   ├── expression.ts      # ${{ ... }} evaluation + if: validation
 │   ├── hash-files.ts      # hashFiles() and glob matching
 │   ├── runner-env.ts      # GITHUB_*/RUNNER_* env, file + workflow commands
+│   ├── problem-matcher.ts # ::add-matcher:: files and matching step output
 │   ├── shell.ts           # shell: handling, argument splitting
 │   ├── container-runtime.ts# Docker/Podman/containerd (nerdctl) CLI driver
 │   └── action-fetcher.ts  # Fetch + cache remote actions by commit SHA
@@ -171,7 +173,7 @@ by concern:
   built-ins), with `node-action.ts` and `docker-action.ts` for the other action
   types. `checkout.ts` and `builtin-actions.ts` are local stand-ins for
   `actions/checkout`, artifacts and cache.
-- **Support:** `expression.ts`, `hash-files.ts`, `runner-env.ts`, `shell.ts`,
+- **Support:** `expression.ts`, `hash-files.ts`, `runner-env.ts`, `problem-matcher.ts`, `shell.ts`,
   `container-runtime.ts`, `action-fetcher.ts`.
 
 `steps.ts` and `actions.ts` import each other (composite actions run steps); every
@@ -252,6 +254,11 @@ set keys that weaken the sandbox (`container-runtime`, `*-file`,
 `workflow` rewrites reach `executeWorkflow` / `dryRun` as `workflowOverrides`
 and are applied by `parseFileForRun` right after parsing, so called reusable
 workflows get them too; `validate`, `inventory` and `pin` never see them.
+
+`--environment` reads `environments:` from the user's config only. Its values
+travel apart from `secrets` / `vars` (`RunOptions.environment`), so a called
+workflow gets nothing extra; `runner/environment.ts` overlays them on the
+options of each job whose `environment:` names it.
 
 ## Execution flow
 

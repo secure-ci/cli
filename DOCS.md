@@ -7,6 +7,7 @@ introduction and install steps, see the [README](README.md).
 
 - [Commands at a glance](#commands-at-a-glance)
   - [Values from files (`--env-file`, `--secret-file`, `--input-file`, `--var-file`)](#values-from-files---env-file---secret-file---input-file---var-file)
+  - [Deployment environments (`run --environment`)](#deployment-environments-run---environment)
 - [Container isolation](#container-isolation)
   - [Flags](#flags)
   - [How container mode works](#how-container-mode-works)
@@ -125,6 +126,9 @@ secureci run wf.yml --secret TOKEN=xxx
 
 # Repository variables for the vars context
 secureci run wf.yml --var ENVIRONMENT=staging
+
+# A deployment environment's secrets and vars, for the jobs that declare it
+secureci run wf.yml --environment production
 ```
 
 ### Values from files (`--env-file`, `--secret-file`, `--input-file`, `--var-file`)
@@ -161,6 +165,32 @@ multi-line values work in double quotes
 - Double-quoted values may span lines and support the escapes `\n`, `\r`, `\t`, `\"` and `\\`; any other backslash is kept as written. No `${VAR}` expansion is done.
 - CRLF line endings and a UTF-8 byte order mark are accepted. Only a comment may follow a closing quote.
 
+### Deployment environments (`run --environment`)
+
+`run --environment <name>` gives the jobs that declare that deployment `environment:` its secrets and vars, as on GitHub (since v1.8.0). Name each environment's files under `environments:` in `~/.secureci/config.yml`:
+
+```yaml
+# ~/.secureci/config.yml
+environments:
+  production:
+    secret-file: /home/me/secrets/production.env
+    var-file: /home/me/secrets/production.vars
+```
+
+```bash
+secureci run .github/workflows/deploy.yml --environment production
+secureci config set environments.production.secret-file /home/me/secrets/production.env
+```
+
+- **Files:** each entry needs `secret-file`, `var-file` or both; each is a path or a list of paths, read in order, in the [file format](#values-from-files---env-file---secret-file---input-file---var-file) above. As with the `secret-file` config key, relative paths resolve against the current directory and `~` isn't expanded. A missing file stops the run before anything executes.
+- **User config only:** `environments:` can't be set in a repository's `secureci.yml` or `package.json` (a cloned repository would choose which of your files are read), or inside a profile.
+- **Which jobs:** only those whose `environment:` (a string, or the object's `name`) equals `<name>`, ignoring case. An expression such as `${{ matrix.env }}` is evaluated per job and matrix combination, with `github`, `inputs`, `vars`, `needs`, `matrix` and `strategy`. No other job sees the values. A job output that carries one does reach the jobs that `needs:` it, unlike on GitHub, which drops outputs containing secrets.
+- **Precedence** in those jobs: `--secret` / `--var`, then the environment's files, then `--secret-file` / `--var-file`, the `secret-file` / `var-file` config keys and a profile's `vars`. Names match without regard to case. A job's own `if:`, `strategy` and `concurrency` are decided before it enters the environment, so they see only the other `vars`.
+- **Reusable workflows:** a job in a called workflow that declares the environment gets its values, whatever the call passes in `secrets:`, but no other caller secret that wasn't passed. `secrets: inherit` doesn't include environment secrets.
+- **Masking:** every value from an environment's `secret-file` is masked in all output, in every job, and the warning for a secret file readable by others applies.
+- **Errors and warnings:** an unknown name is an error listing the defined ones (with `--dry-run` too, which reads no files). If no job that runs is in the environment, the run warns once, at the end.
+- **Not applied:** protection rules (required reviewers, wait timers, allowed branches) and `environment.url`.
+
 ## Container isolation
 
 ### Flags
@@ -186,6 +216,7 @@ multi-line values work in double quotes
   2. `--container-image`, for every job.
   3. The job's `runs-on` label, mapped to a runner-like image: `ubuntu-latest` → `catthehacker/ubuntu:act-latest`, `ubuntu-24.04` / `22.04` / `20.04` → `catthehacker/ubuntu:act-24.04` / `act-22.04` / `act-20.04` (the images nektos/act uses, with Node.js, git, curl and common runner tools). Add or override labels with `runner-images` in the config file (below).
   4. `container-image` from the config file, else `catthehacker/ubuntu:act-22.04`, for labels with no mapping (self-hosted, custom), with a warning. `windows-*` / `macos-*` jobs also run in this Linux image, with a warning.
+- In a container, each job is also warned about once for what won't work on Linux (since v1.8.0; up to v1.7.2 only the image warning above was printed), naming the steps: `shell: cmd` or `shell: powershell` (from the step or `defaults.run`; on any job); on `windows-*` / `macos-*` jobs, `shell: pwsh` (it works only if the image has PowerShell) and `run:` scripts with a drive path such as `C:\`, `/Users/runner` or `/Applications/`; and on `windows-*` jobs, `run:` steps with no shell, which GitHub runs with `pwsh` but here run with `bash`. These are warnings only. Steps inside composite actions aren't inspected.
 - The runner images are large (about 2 GB unpacked) and pulled on first use.
 - JavaScript actions run with the image's own `node`. If an image has no Node.js (e.g. a plain `ubuntu:22.04` via `--container-image`), they fail with a clear error.
 - `jobs.<id>.services` are supported: see [Service Containers](#service-containers-jobsidservices).
@@ -235,7 +266,7 @@ secureci config path                           # print the config file location
 secureci config set --local parallel 2         # edit the repository's secureci.yml instead
 ```
 
-Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
+Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, `environments.<name>.secret-file` and `environments.<name>.var-file` (see [Deployment environments](#deployment-environments-run---environment); since v1.8.0), and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
 
 `secureci config set` keeps the file's comments and layout. With `--local`, `config path|list|get|set|unset` use the repository's `secureci.yml` (at the git root); `config list --local` shows only the values set there (since v1.3.0).
 
@@ -315,7 +346,7 @@ Rewrites also apply to the reusable workflows a run calls. Each one is logged, e
 
 **Precedence**, highest first: CLI flags; the active profile (the repository's over the global one, key by key; `env`, `vars`, `runner-images` and `workflow` mappings merge entry by entry); the repository's top-level keys; `~/.secureci/config.yml`.
 
-**What a repository can't set.** A cloned repository controls its `secureci.yml`, so it can't weaken the sandbox. These keys are refused there (at the top level or in a profile), and the run stops: `container-runtime` (it could run steps on your machine with `host`), `env-file`, `secret-file`, `input-file` and `var-file` (they could feed files from your machine to steps), and `allow-network: true` (`false` is allowed). Set them in `~/.secureci/config.yml`, including in a profile there, or pass the flag. Unknown keys and invalid values are errors too, so a typo doesn't silently do nothing.
+**What a repository can't set.** A cloned repository controls its `secureci.yml`, so it can't weaken the sandbox. These keys are refused there (at the top level or in a profile), and the run stops: `container-runtime` (it could run steps on your machine with `host`), `env-file`, `secret-file`, `input-file`, `var-file` and `environments` (they could feed files from your machine to steps), and `allow-network: true` (`false` is allowed). Set them in `~/.secureci/config.yml`, including in a profile there, or pass the flag. Unknown keys and invalid values are errors too, so a typo doesn't silently do nothing.
 
 Profile values can be set from the command line with dotted keys:
 
@@ -619,7 +650,7 @@ secureci validate .github/workflows/deploy.yml \
 
 ### Governance policy limitations (v1 scope)
 
-- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched.
+- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched. Text output then warns once per `validate` run, with the number of distinct references that weren't inspected (`docker://` ones don't count; with `--contract-recurse none`, local ones do; since v1.8.0; up to v1.7.2 nothing was printed). `--format json` and `sarif` output, validity and exit codes are unaffected.
 - **`strategy.matrix` jobs** are checked once against the job's `steps:` as authored, not once per combination: `uses:` can't contain expressions, so a matrix can only change _whether_ steps run (via `if:`), not which actions they use.
 - **`if:` conditions** are decided only from what's known without running the workflow, tried for each of the workflow's triggers (a step's `if:` and those of its job, composite actions and called workflows are combined per trigger; since v1.1.0). A condition is decided only when it is for **every** trigger:
   - constants, `success()` / `always()`, and `github.event_name`;
@@ -1066,6 +1097,9 @@ secureci config set parallel 2                       # persist a default
   - `--concurrency github`: as on GitHub, each group has at most one running and one pending job. A newer pending job **cancels** the older pending one, and with `cancel-in-progress: true` a newcomer cancels the running one. So three matrix combinations in one group run the first and the last, and the middle one is `cancelled`. Cancelled jobs are reported as such and the run fails, as with fail-fast.
   - Set a default with `secureci config set concurrency github`.
 - **Workflow-level `concurrency:`** isn't applied: a local run has no other runs to queue behind or cancel. The run notes this once at the start.
+- **Deployment `environment:`** secrets and vars are loaded only with [`--environment <name>`](#deployment-environments-run---environment), and protection rules are never applied. The run notes once, at the start, which jobs declare an environment that isn't loaded (since v1.8.0; up to v1.7.2 `environment:` was ignored silently).
+- **`id-token: write`** gets no OIDC token in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail. The run warns once, at the start, naming the jobs whose effective `permissions:` set `id-token: write` explicitly (`write-all` doesn't count; since v1.8.0; up to v1.7.2 there was no warning).
+  Both follow `--job`, and a called reusable workflow reports its own jobs.
 - **Logs:** when more than one job can run at a time, every line is prefixed with its job's label, e.g. `[build (node: 20)] [INFO] Running: npm test` (a called workflow's jobs as `[call / build]`). Each job still logs its own step results and its `Job summary (<label>)`. With `--parallel 1`, or a single job, output has no prefixes and is the same as before.
 - The run's results list jobs in workflow order, whichever finished first.
 - On the host, a cancelled step's processes are killed with the step's shell; a JavaScript or Docker action that is running when its job is cancelled finishes first.
@@ -1141,7 +1175,13 @@ Steps can write to `$GITHUB_OUTPUT` to expose values to later steps via `${{ ste
 
 Every step (`run:`, JavaScript and Docker actions) gets its own `$GITHUB_OUTPUT`, `$GITHUB_ENV`, `$GITHUB_PATH`, `$GITHUB_STATE` and `$GITHUB_STEP_SUMMARY` files. Values written to `$GITHUB_ENV` and directories written to `$GITHUB_PATH` are available to all later steps in the job (`$GITHUB_ENV` values also appear in `${{ env.* }}`). What steps write to `$GITHUB_STEP_SUMMARY` is printed at the end of the job.
 
-Workflow commands printed to stdout are interpreted, in both the `::cmd::` and legacy `##[cmd]` syntax: `::add-mask::`, `::set-output`, `::save-state`, `::warning::`, `::error::`, `::notice::`, `::debug::`, `::group::`/`::endgroup::` and `::stop-commands::<token>` (nothing is interpreted until `::<token>::`). Problem matchers (`::add-matcher::`, `::remove-matcher::`) and `::echo::` are hidden.
+Workflow commands printed to stdout are interpreted, in both the `::cmd::` and legacy `##[cmd]` syntax: `::add-mask::`, `::set-output`, `::save-state`, `::warning::`, `::error::`, `::notice::`, `::debug::`, `::group::`/`::endgroup::` and `::stop-commands::<token>` (nothing is interpreted until `::<token>::`). `::echo::` is hidden.
+
+Problem matchers work as on GitHub (since v1.8.0; up to v1.7.2 they were hidden). `::add-matcher::<file.json>` turns matching output lines, such as tsc, eslint or gcc messages, into annotations for the rest of the job, until `::remove-matcher owner=<owner>::` or `::remove-matcher::<file.json>`. Output is printed unchanged, then each match is logged as an error, warning or notice (`file:line:column: message (code)`, with the path as the tool printed it). A match doesn't fail the step. A matcher whose regexp times out (1 second, 3 attempts) is removed with a warning, and a file that can't be used gets a warning. The differences from GitHub:
+
+- stdout and stderr aren't interleaved: stderr is matched after stdout, with every matcher that was registered at any point during the step (so one added and removed around a command still sees its errors), and a multi-line match can't span the two.
+- Regexps run as JavaScript regexps. A file with one that doesn't compile is skipped; on GitHub a bad matcher file fails the step.
+- Matcher files are read when the step finishes. A step on the host can name any file. Output from a container (job containers and Docker actions) can only name files in the workspace or in the directory SecureCI mounts for actions and file commands, also after following symlinks, so a file in the container's `/tmp` (`$RUNNER_TEMP`) isn't read. Files must be at most 1 MiB.
 
 Composite actions don't get the `secrets` context, as on GitHub: pass secrets to them as inputs.
 
@@ -1158,7 +1198,7 @@ secureci run .github/workflows/ci.yml --event-name pull_request --event-path eve
 
 ### Default environment variables
 
-Steps receive the runner's default variables, derived from the local `github` context: `CI`, `GITHUB_ACTIONS`, `GITHUB_WORKFLOW`, `GITHUB_JOB`, `GITHUB_SHA`, `GITHUB_REF`, `GITHUB_REF_NAME`, `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_RUN_ID`, `GITHUB_RUN_NUMBER`, `GITHUB_RUN_ATTEMPT`, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH` (see above), `RUNNER_OS`, `RUNNER_ARCH` (`X64`, `ARM64`, `ARM` or `X86`, from this machine; a job container runs on the same architecture; since v1.1.0), `RUNNER_TEMP` and `RUNNER_TOOL_CACHE` (`~/.secureci/toolcache`).
+Steps receive the runner's default variables, derived from the local `github` context: `CI`, `GITHUB_ACTIONS`, `GITHUB_WORKFLOW`, `GITHUB_JOB`, `GITHUB_SHA`, `GITHUB_REF`, `GITHUB_REF_NAME`, `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_RUN_ID`, `GITHUB_RUN_NUMBER`, `GITHUB_RUN_ATTEMPT`, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH` (see above), `RUNNER_OS` (and `runner.os`: `Linux` in a container, Docker actions included; this machine's OS for steps run with `--container-runtime host`; since v1.8.0; up to v1.7.2 a container reported this machine's OS), `RUNNER_ARCH` (`X64`, `ARM64`, `ARM` or `X86`, from this machine; a job container runs on the same architecture; since v1.1.0), `RUNNER_TEMP` and `RUNNER_TOOL_CACHE` (`~/.secureci/toolcache`).
 
 ### Secret masking
 
@@ -1283,6 +1323,7 @@ src/
 │   ├── expression.ts         # ${{ ... }} expression evaluation
 │   ├── hash-files.ts         # hashFiles() and glob matching
 │   ├── runner-env.ts         # GITHUB_*/RUNNER_* env, file and workflow commands
+│   ├── problem-matcher.ts    # ::add-matcher:: annotations
 │   ├── shell.ts              # shell: handling, argument splitting
 │   ├── container-runtime.ts  # Docker/Podman/containerd CLI driver
 │   └── action-fetcher.ts     # Fetch and cache remote actions by commit

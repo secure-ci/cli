@@ -110,7 +110,7 @@ If no workflow uses `secure-ci/cli@` yet, end with one sentence offering
    ```
 
    Add what the user named: `--job <id>`, `--event-name pull_request`,
-   `--input key=value`, `--matrix key:value`. Report the jobs and steps that
+   `--input key=value`, `--matrix key:value`, `--environment <name>`. Report the jobs and steps that
    would run.
 
 2. **Confirm.** A real run executes every step, in one container per job
@@ -122,6 +122,10 @@ If no workflow uses `secure-ci/cli@` yet, end with one sentence offering
    ```bash
    secureci run <file> [--job <id>] [--secret NAME] [--var KEY=value]
    ```
+
+   For a job with a deployment `environment:`, `--environment <name>` loads
+   that environment's secrets and vars from the files listed under
+   `environments:` in `~/.secureci/config.yml` (since v1.8.0).
 
    Pass secrets by name (`--secret GITHUB_TOKEN` reads `$GITHUB_TOKEN`) so the
    values stay off the command line. Keep jobs in a container runtime: use

@@ -1349,3 +1349,47 @@ describe('permissions policy (#45)', () => {
     expect(result.errors).toEqual([]);
   });
 });
+
+describe('onUninspected', () => {
+  const wf = workflow({
+    build: {
+      'runs-on': 'ubuntu-latest',
+      steps: [
+        { uses: 'org/a@v1' },
+        { uses: 'docker://alpine:3' },
+        { uses: './missing' }
+      ]
+    },
+    call: { uses: 'org/repo/.github/workflows/r.yml@v1' }
+  });
+  const uninspected = async (recurse: 'none' | 'local' | 'all') => {
+    const seen: string[] = [];
+    await validatePipelineContract(
+      wf,
+      {},
+      { recurse, onUninspected: (uses) => seen.push(uses) }
+    );
+    return seen.sort();
+  };
+
+  it('reports the remote references recurse: local does not follow', async () => {
+    expect(await uninspected('local')).toEqual([
+      'org/a@v1',
+      'org/repo/.github/workflows/r.yml@v1'
+    ]);
+  });
+
+  it('reports local ones too with recurse: none', async () => {
+    expect(await uninspected('none')).toEqual([
+      './missing',
+      'org/a@v1',
+      'org/repo/.github/workflows/r.yml@v1'
+    ]);
+  });
+
+  it('reports nothing with recurse: all', async () => {
+    fetchActionMock.mockResolvedValue(null);
+    fetchRepoFileMock.mockResolvedValue(null);
+    expect(await uninspected('all')).toEqual([]);
+  });
+});

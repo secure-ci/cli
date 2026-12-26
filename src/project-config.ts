@@ -5,6 +5,7 @@ import {
   CONFIG_KEYS,
   ConfigKey,
   CliConfig,
+  ENVIRONMENT_KEYS,
   getConfigFilePath,
   parseConfigValue,
   Profile,
@@ -49,6 +50,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** An `environments:` entry, with its file keys as lists. */
+export interface ResolvedEnvironment {
+  /** As the config spells it. */
+  name: string;
+  secretFiles: string[];
+  varFiles: string[];
+}
+
 /**
  * The repository root: the nearest directory at or above `start` that holds
  * `.git` (a directory, or a file for worktrees and submodules), else `start`.
@@ -81,12 +90,17 @@ function checkStringMap(value: unknown, where: string, scalars = false): void {
   }
 }
 
+function checkFiles(value: unknown, where: string): string[] {
+  const files: unknown[] = Array.isArray(value) ? value : [value];
+  if (files.length === 0 || files.some((f) => typeof f !== 'string' || !f)) {
+    throw new Error(`${where}: must be a file path or a list of them`);
+  }
+  return files as string[];
+}
+
 function checkConfigValue(key: ConfigKey, value: unknown, where: string): void {
   if (FILE_KEYS.includes(key)) {
-    const files = Array.isArray(value) ? value : [value];
-    if (files.length === 0 || files.some((f) => typeof f !== 'string' || !f)) {
-      throw new Error(`${where}: must be a file path or a list of them`);
-    }
+    checkFiles(value, where);
     return;
   }
   if (!['string', 'number', 'boolean'].includes(typeof value)) {
@@ -134,6 +148,11 @@ function checkSettings(
   const inProfile = where !== '';
   for (const [key, value] of Object.entries(settings)) {
     const at = join(where, key);
+    if (repo && !inProfile && key === 'environments') {
+      throw new Error(
+        `${at}: can't be set in a repository's config, since a cloned repository would control it; set it in ${getConfigFilePath()}`
+      );
+    }
     if (repo && value !== undefined) {
       const blocked =
         REPO_BLOCKED_KEYS.includes(key) ||
@@ -239,7 +258,7 @@ export function loadRepoConfig(root: string): RepoConfig | undefined {
 function settingsOf(layer: SecureciConfig | Profile | undefined): CliConfig {
   if (!layer) return {};
   const settings: Record<string, unknown> = { ...layer };
-  for (const key of ['profiles', 'env', 'vars', 'workflow']) {
+  for (const key of ['profiles', 'environments', 'env', 'vars', 'workflow']) {
     delete settings[key];
   }
   return settings as CliConfig;
@@ -343,4 +362,68 @@ export function resolveRunConfig(options: {
     vars: stringValues([globalProfile?.vars, repoProfile?.vars]),
     workflow: mergeWorkflow([globalProfile?.workflow, repoProfile?.workflow])
   };
+}
+
+function checkEnvironment(
+  name: string,
+  entry: unknown,
+  where: string
+): ResolvedEnvironment {
+  if (!isRecord(entry)) throw new Error(`${where}: must be a mapping`);
+  const keys: readonly string[] = ENVIRONMENT_KEYS;
+  const unknown = Object.keys(entry).find((key) => !keys.includes(key));
+  if (unknown !== undefined) {
+    throw new Error(
+      `${where}: unknown key "${unknown}" (expected ${keys.join(', ')})`
+    );
+  }
+  if (Object.keys(entry).length === 0) {
+    throw new Error(`${where}: needs ${keys.join(' or ')}`);
+  }
+  const files = (key: (typeof ENVIRONMENT_KEYS)[number]): string[] =>
+    key in entry ? checkFiles(entry[key], join(where, key)) : [];
+  return {
+    name,
+    secretFiles: files('secret-file'),
+    varFiles: files('var-file')
+  };
+}
+
+/**
+ * The `environments:` entry `--environment <name>` selects, matched without
+ * regard to case, as on GitHub. Only the user's config is consulted. Throws
+ * for an unknown name, or an invalid `environments:` mapping.
+ */
+export function resolveEnvironment(
+  global: SecureciConfig,
+  name: string
+): ResolvedEnvironment {
+  const file = getConfigFilePath();
+  const entries = withSource(file, () => {
+    const environments: unknown = global.environments ?? {};
+    if (!isRecord(environments)) {
+      throw new Error('environments: must be a mapping');
+    }
+    const spelled = new Map<string, string>();
+    return Object.entries(environments).map(([entryName, entry]) => {
+      const other = spelled.get(entryName.toLowerCase());
+      if (other !== undefined) {
+        throw new Error(
+          `environments: "${other}" and "${entryName}" differ only in case`
+        );
+      }
+      spelled.set(entryName.toLowerCase(), entryName);
+      return checkEnvironment(entryName, entry, `environments.${entryName}`);
+    });
+  });
+  const found = entries.find(
+    (entry) => entry.name.toLowerCase() === name.toLowerCase()
+  );
+  if (found) return found;
+  const names = entries.map((entry) => entry.name).sort();
+  throw new Error(
+    names.length > 0
+      ? `Unknown environment "${name}". Defined environments: ${names.join(', ')}`
+      : `Unknown environment "${name}": no environments are defined (add one under environments: in ${file})`
+  );
 }

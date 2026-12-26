@@ -5,9 +5,11 @@ import * as path from 'path';
 import {
   findRepoRoot,
   loadRepoConfig,
+  resolveEnvironment,
   resolveRunConfig,
   REPO_CONFIG_FILE
 } from './project-config';
+import type { SecureciConfig } from './config';
 
 describe('project config', () => {
   let dir: string;
@@ -315,6 +317,96 @@ describe('project config', () => {
         global: { profiles: { dev: {} } }
       });
       expect(resolved.config).toEqual({});
+    });
+  });
+
+  describe('environments (run --environment)', () => {
+    it.each([
+      ['secureci.yml', 'environments:\n  prod:\n    var-file: x'],
+      [
+        'package.json',
+        '{ "secureci": { "environments": { "prod": { "secret-file": "x" } } } }'
+      ]
+    ])("can't be set in %s", (name, content) => {
+      write(name, content);
+      expect(() => loadRepoConfig(dir)).toThrow(
+        /environments: can't be set in a repository's config, since a cloned repository would control it; set it in .*config\.yml$/
+      );
+    });
+
+    it('is an unknown key inside a profile', () => {
+      write('secureci.yml', 'profiles:\n  dev:\n    environments: {}');
+      expect(() => loadRepoConfig(dir)).toThrow(
+        'profiles.dev: unknown key "environments"'
+      );
+    });
+
+    const global = {
+      environments: {
+        Production: { 'secret-file': 'a', 'var-file': ['b', 'c'] },
+        staging: { 'var-file': 'd' }
+      }
+    };
+
+    it('finds the entry whatever the case, with its files as lists', () => {
+      expect(resolveEnvironment(global, 'PRODUCTION')).toEqual({
+        name: 'Production',
+        secretFiles: ['a'],
+        varFiles: ['b', 'c']
+      });
+      expect(resolveEnvironment(global, 'staging')).toEqual({
+        name: 'staging',
+        secretFiles: [],
+        varFiles: ['d']
+      });
+    });
+
+    it('stays out of the settings of a run', () => {
+      expect(resolveRunConfig({ global }).config).toEqual({});
+    });
+
+    it('lists the defined names for an unknown one', () => {
+      expect(() => resolveEnvironment(global, 'prod')).toThrow(
+        'Unknown environment "prod". Defined environments: Production, staging'
+      );
+    });
+
+    it.each([{}, { environments: null }])(
+      'says where to define one when there is none (%j)',
+      (config) => {
+        expect(() =>
+          resolveEnvironment(config as SecureciConfig, 'prod')
+        ).toThrow(
+          /^Unknown environment "prod": no environments are defined \(add one under environments: in .*config\.yml\)$/
+        );
+      }
+    );
+
+    it.each<[unknown, string]>([
+      [['prod'], 'environments: must be a mapping'],
+      [{ prod: null }, 'environments.prod: must be a mapping'],
+      [{ prod: 'x' }, 'environments.prod: must be a mapping'],
+      [{ prod: {} }, 'environments.prod: needs secret-file or var-file'],
+      [
+        { prod: { 'env-file': 'x' } },
+        'environments.prod: unknown key "env-file" (expected secret-file, var-file)'
+      ],
+      [
+        { prod: { 'secret-file': 3 } },
+        'environments.prod.secret-file: must be a file path or a list of them'
+      ],
+      [
+        { prod: { 'var-file': [] } },
+        'environments.prod.var-file: must be a file path or a list of them'
+      ],
+      [
+        { prod: { 'var-file': 'x' }, Prod: { 'var-file': 'y' } },
+        'environments: "prod" and "Prod" differ only in case'
+      ]
+    ])('rejects %j', (environments, message) => {
+      expect(() =>
+        resolveEnvironment({ environments } as SecureciConfig, 'prod')
+      ).toThrow(`config.yml: ${message}`);
     });
   });
 });

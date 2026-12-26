@@ -64,6 +64,8 @@ export interface Job {
   /** Let the job (or a matrix combination) fail without failing the run. */
   'continue-on-error'?: boolean | string;
   concurrency?: Concurrency;
+  /** Deployment environment, matched against `run --environment`. */
+  environment?: string | { name: string; url?: string };
 }
 
 /** `jobs.<id>.container`: the image (and env) the job's steps run in. */
@@ -250,7 +252,17 @@ export interface WorkflowOverrides {
   'service-images'?: WorkflowOverride;
 }
 
+/** The environment selected with `--environment`, as loaded from its files. */
+export interface RunEnvironment {
+  name: string;
+  /** Given only to jobs that declare this environment. */
+  secrets: Record<string, string>;
+  vars: Record<string, string>;
+}
+
 export interface RunOptions {
+  /** `--environment`: what jobs declaring that environment also get. */
+  environment?: RunEnvironment;
   /** The active profile, for messages. */
   profile?: string;
   /** Rewrites of this workflow and the workflows it calls. */

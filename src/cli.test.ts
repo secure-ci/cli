@@ -79,6 +79,82 @@ describe('secureci validate --contract', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
+  describe('references the policy check did not inspect (#89)', () => {
+    const NOT_INSPECTED = /inspected/g;
+    let contract: string;
+    let other: string;
+    let localOnly: string;
+
+    beforeAll(() => {
+      contract = write('empty-contract.yml', '{}\n');
+      other = write(
+        'other.yml',
+        [
+          'name: Other',
+          'on: push',
+          'jobs:',
+          '  build:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - uses: actions/checkout@v4',
+          '      - uses: docker://alpine:3.20'
+        ].join('\n')
+      );
+      localOnly = write(
+        'local-only.yml',
+        [
+          'name: Local',
+          'on: push',
+          'jobs:',
+          '  build:',
+          '    uses: ./.github/workflows/missing.yml'
+        ].join('\n')
+      );
+    });
+
+    function validate(args: string[]) {
+      return spawnSync(
+        'node',
+        [cliPath, 'validate', '--offline', '--contract', contract, ...args],
+        { encoding: 'utf-8' }
+      );
+    }
+
+    it('warns once per run with the number of distinct remote references', () => {
+      const result = validate([workflow, other]);
+      expect(result.status).toBe(0);
+      const output = result.stdout + result.stderr;
+      expect(output.match(NOT_INSPECTED)).toHaveLength(1);
+      expect(output).toContain(
+        "Governance policy: 3 remote actions or reusable workflows weren't inspected, only the references themselves; pass --contract-recurse all to check inside them"
+      );
+    });
+
+    it('counts local references too with --contract-recurse none', () => {
+      const result = validate(['--contract-recurse', 'none', localOnly]);
+      expect(result.stdout + result.stderr).toContain(
+        "Governance policy: 1 action or reusable workflow wasn't inspected, local ones included (--contract-recurse none); pass --contract-recurse all to check inside it"
+      );
+    });
+
+    it('says nothing when everything was inspected', () => {
+      const all = validate(['--contract-recurse', 'all', other]);
+      const local = validate([localOnly]);
+      for (const result of [all, local]) {
+        expect(result.stdout + result.stderr).not.toContain('inspected,');
+        expect(result.stdout + result.stderr).not.toContain("n't inspected (");
+      }
+      expect(local.stdout + local.stderr).not.toContain('Governance policy: ');
+    });
+
+    it.each(['json', 'sarif'])('adds nothing to %s output', (format) => {
+      const result = validate(['--format', format, workflow]);
+      expect(result.status).toBe(0);
+      expect(result.stdout + result.stderr).not.toMatch(NOT_INSPECTED);
+      expect(() => JSON.parse(result.stdout)).not.toThrow();
+    });
+  });
+
   it('passes when the workflow satisfies the contract', () => {
     const contract = write(
       'good-contract.yml',
@@ -560,6 +636,134 @@ describe('secureci commands', () => {
     expect(result.stdout).not.toContain('hello world');
     // No "really executing" banner on the dry-run path.
     expect(result.stdout + result.stderr).not.toMatch(/not a dry run/i);
+  });
+
+  describe('run --environment (#89)', () => {
+    let dir: string;
+    let home: string;
+    const env = (): NodeJS.ProcessEnv => {
+      const base: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+      delete base.SECURECI_PROFILE;
+      return base;
+    };
+    const cli = (args: string[]) => run(args, dir, env());
+    const hostRun = (args: string[]) =>
+      cli(['run', 'wf.yml', '--container-runtime', 'host', ...args]);
+
+    beforeAll(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-environment-'));
+      home = fs.mkdtempSync(path.join(os.tmpdir(), 'secureci-environment-h-'));
+      fs.mkdirSync(path.join(dir, '.git'));
+      const file = (name: string, content: string): string => {
+        const full = path.join(home, name);
+        fs.writeFileSync(full, content, { mode: 0o600 });
+        return full;
+      };
+      fs.writeFileSync(
+        path.join(dir, 'wf.yml'),
+        [
+          'name: Deploy',
+          'on: push',
+          'jobs:',
+          '  deploy:',
+          '    runs-on: ubuntu-latest',
+          '    environment: production',
+          '    steps:',
+          `      - run: test "\${{ secrets.A }} \${{ secrets.B }} \${{ vars.C }}" = "$WANT" && echo values matched; echo "A=\${{ secrets.A }}"`
+        ].join('\n')
+      );
+      fs.writeFileSync(
+        path.join(dir, 'repo.env'),
+        'A=fake-repo-a\nB=fake-b\n',
+        {
+          mode: 0o600
+        }
+      );
+      fs.mkdirSync(path.join(home, '.secureci'));
+      fs.writeFileSync(
+        path.join(home, '.secureci', 'config.yml'),
+        [
+          'profiles:',
+          '  p:',
+          '    vars: { C: profile-c }',
+          'environments:',
+          '  production:',
+          `    secret-file: ${file('prod.env', 'A=fake-env-a\n')}`,
+          `    var-file: ${file('prod.vars', 'C=env-c\n')}`
+        ].join('\n')
+      );
+    });
+
+    afterAll(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(home, { recursive: true, force: true });
+    });
+
+    it('puts the environment over files and profile vars, masked', () => {
+      const result = hostRun([
+        '--environment',
+        'Production',
+        '--profile',
+        'p',
+        '--secret-file',
+        'repo.env',
+        '--env',
+        'WANT=fake-env-a fake-b env-c'
+      ]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('values matched');
+      expect(result.stdout).toContain('A=***');
+      expect(result.stdout + result.stderr).not.toContain('fake-env-a');
+    });
+
+    it('puts --secret and --var over the environment', () => {
+      const result = hostRun([
+        '--environment',
+        'production',
+        '--secret',
+        'A=fake-cli-a',
+        '--secret',
+        'B=fake-b',
+        '--var',
+        'C=cli-c',
+        '--env',
+        'WANT=fake-cli-a fake-b cli-c'
+      ]);
+      expect(result.stdout).toContain('values matched');
+    });
+
+    it.each([[[]], [['--dry-run']]])(
+      'refuses an unknown name before anything runs %j',
+      (extra) => {
+        const result = hostRun(['--environment', 'prod', ...extra]);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(
+          'Unknown environment "prod". Defined environments: production'
+        );
+        expect(result.stdout).not.toContain('Job');
+        expect(result.stdout).not.toContain('Executing');
+      }
+    );
+
+    it('dry-runs a known one without printing its values', () => {
+      const result = hostRun(['--environment', 'production', '--dry-run']);
+      expect(result.status).toBe(0);
+      expect(result.stdout + result.stderr).not.toContain('fake-env-a');
+    });
+
+    it('manages environments with config, but not --local', () => {
+      const key = 'environments.qa.secret-file';
+      expect(cli(['config', 'set', key, 'qa.env']).status).toBe(0);
+      expect(cli(['config', 'get', key]).stdout).toContain('qa.env');
+      expect(cli(['config', 'list']).stdout).toContain(`${key}=qa.env`);
+      expect(cli(['config', 'unset', key]).status).toBe(0);
+      expect(cli(['config', 'list']).stdout).not.toContain(key);
+
+      const local = cli(['config', 'set', '--local', key, 'qa.env']);
+      expect(local.status).toBe(1);
+      expect(local.stderr).toContain("can't be set in a repository's config");
+      expect(fs.existsSync(path.join(dir, 'secureci.yml'))).toBe(false);
+    });
   });
 
   describe('profiles (secureci.yml, --profile)', () => {

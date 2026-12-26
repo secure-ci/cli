@@ -66,11 +66,24 @@ export interface Profile extends CliConfig {
 }
 
 /**
+ * What `run --environment <name>` loads for jobs that declare that
+ * deployment `environment:`. Paths resolve like `secret-file`/`var-file`.
+ */
+export interface DeploymentEnvironment {
+  'secret-file'?: string | string[];
+  'var-file'?: string | string[];
+}
+
+export const ENVIRONMENT_KEYS = ['secret-file', 'var-file'] as const;
+
+/**
  * The shape of `~/.secureci/config.yml` and of a repository's
  * `secureci.yml` (or the `secureci` key of its package.json).
  */
 export interface SecureciConfig extends CliConfig {
   profiles?: Record<string, Profile>;
+  /** The user's config only: a repository can't name files to read. */
+  environments?: Record<string, DeploymentEnvironment>;
 }
 
 /** Built-in defaults, used when a key is absent from the config file. */
@@ -217,9 +230,13 @@ function profileKeyPath(key: string, fullKey: string): KeyPath | undefined {
   return undefined;
 }
 
+const ENVIRONMENT_KEY = new RegExp(
+  `^environments\\.([^.]+)\\.(${ENVIRONMENT_KEYS.join('|')})$`
+);
+
 /**
  * The path of a dotted config key: a plain key, `runner-images.<label>`,
- * or `profiles.<name>.<key>`, where `<key>` is one of those, `env.<NAME>`,
+ * `environments.<name>.<file key>`, or `profiles.<name>.<key>`, where `<key>` is one of those, `env.<NAME>`,
  * `vars.<NAME>`, `workflow.<field>` or `workflow.<field>.<original>`.
  */
 function configKeyPath(key: string): KeyPath | undefined {
@@ -228,6 +245,13 @@ function configKeyPath(key: string): KeyPath | undefined {
     const inner = profileKeyPath(profile[2], key);
     return inner && { ...inner, path: ['profiles', profile[1], ...inner.path] };
   }
+  const environment = key.match(ENVIRONMENT_KEY);
+  if (environment) {
+    return {
+      path: ['environments', environment[1], environment[2]],
+      parse: nonEmpty(key)
+    };
+  }
   return settingsKeyPath(key, key);
 }
 
@@ -235,6 +259,7 @@ function configKeyPath(key: string): KeyPath | undefined {
 export const CONFIG_KEY_FORMS = [
   ...CONFIG_KEYS,
   'runner-images.<label>',
+  `environments.<name>.(${ENVIRONMENT_KEYS.join('|')})`,
   'profiles.<name>.<key>',
   'profiles.<name>.env.<NAME>',
   'profiles.<name>.vars.<NAME>',
@@ -308,11 +333,12 @@ export function unsetConfigValue(config: SecureciConfig, key: string): void {
 }
 
 /**
- * Every value under `profiles:` as `[dotted key, value]`, for `config list`.
- * Lists show as `a, b`; a profile with no values as `(empty)`.
+ * Every value under a mapping of named entries as `[dotted key, value]`, for
+ * `config list`. Lists show as `a, b`; an entry with no values as `(empty)`.
  */
-export function profileEntries(
-  config: SecureciConfig
+function namedEntries(
+  key: string,
+  named: Record<string, unknown> = {}
 ): Array<[string, string]> {
   const entries: Array<[string, string]> = [];
   const walk = (prefix: string, value: unknown): void => {
@@ -327,14 +353,26 @@ export function profileEntries(
       ]);
     }
   };
-  for (const [name, profile] of Object.entries(config.profiles ?? {})) {
-    if (!isRecord(profile) || Object.keys(profile).length === 0) {
-      entries.push([`profiles.${name}`, '(empty)']);
+  for (const [name, entry] of Object.entries(named)) {
+    if (!isRecord(entry) || Object.keys(entry).length === 0) {
+      entries.push([`${key}.${name}`, '(empty)']);
     } else {
-      walk(`profiles.${name}`, profile);
+      walk(`${key}.${name}`, entry);
     }
   }
   return entries;
+}
+
+export function profileEntries(
+  config: SecureciConfig
+): Array<[string, string]> {
+  return namedEntries('profiles', config.profiles);
+}
+
+export function environmentEntries(
+  config: SecureciConfig
+): Array<[string, string]> {
+  return namedEntries('environments', { ...config.environments });
 }
 
 /**

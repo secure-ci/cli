@@ -38,6 +38,12 @@ export interface ContractOptions {
   fetchRemote?: ContractFetcher;
   /** Told about a `needs:` cycle (the order then falls back). */
   warn?: (message: string) => void;
+  /**
+   * Told each `uses:` reference that wasn't looked inside because of
+   * `recurse` (not `docker://`). Kept out of the result so that library
+   * results and reports don't change.
+   */
+  onUninspected?: (uses: string) => void;
 }
 
 /** Maximum nesting of composite actions / reusable workflows. */
@@ -375,7 +381,7 @@ function needsTransitively(
 async function buildGraph(
   parsed: ParsedWorkflow,
   recurse: ContractRecurse,
-  { files, fetchRemote, warn }: ContractOptions
+  { files, fetchRemote, warn, onUninspected }: ContractOptions
 ): Promise<PipelineGraph> {
   const graph: PipelineGraph = { sequence: [], nodes: new Map(), errors: [] };
   const root = files.root(parsed.path);
@@ -411,7 +417,10 @@ async function buildGraph(
     at: string
   ): Promise<string | null | undefined> => {
     if (isLocal(uses)) {
-      if (recurse === 'none') return undefined;
+      if (recurse === 'none') {
+        onUninspected?.(uses);
+        return undefined;
+      }
       const target = files.resolve(
         kind === 'action' ? root : workflowRoot,
         uses
@@ -433,7 +442,11 @@ async function buildGraph(
       });
       return null;
     }
-    if (recurse !== 'all' || uses.startsWith('docker://')) return undefined;
+    if (uses.startsWith('docker://')) return undefined;
+    if (recurse !== 'all') {
+      onUninspected?.(uses);
+      return undefined;
+    }
     const file = fetchRemote ? await fetchRemote(uses, kind) : null;
     if (!file) {
       graph.errors.push({

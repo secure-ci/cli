@@ -456,4 +456,42 @@ describe('config', () => {
       });
     });
   });
+
+  describe('environments.<name>.* keys', () => {
+    it('accepts the two file keys only', async () => {
+      const { isValidConfigKey } = await import('./config');
+      expect(isValidConfigKey('environments.prod.secret-file')).toBe(true);
+      expect(isValidConfigKey('environments.prod.var-file')).toBe(true);
+      for (const key of [
+        'environments',
+        'environments.prod',
+        'environments.prod.env-file',
+        'profiles.dev.environments.prod.var-file'
+      ]) {
+        expect(isValidConfigKey(key), key).toBe(false);
+      }
+    });
+
+    it('sets, gets, lists and unsets them', async () => {
+      const {
+        setConfigValue,
+        getConfigValue,
+        unsetConfigValue,
+        environmentEntries
+      } = await import('./config');
+      const config = {};
+      setConfigValue(config, 'environments.prod.secret-file', 'p.env');
+      expect(getConfigValue(config, 'environments.prod.secret-file')).toBe(
+        'p.env'
+      );
+      expect(environmentEntries(config)).toEqual([
+        ['environments.prod.secret-file', 'p.env']
+      ]);
+      expect(() =>
+        setConfigValue(config, 'environments.prod.var-file', '')
+      ).toThrow('Invalid value "" for environments.prod.var-file');
+      unsetConfigValue(config, 'environments.prod.secret-file');
+      expect(config).toEqual({});
+    });
+  });
 });

@@ -24,7 +24,8 @@ import {
   killStepProcesses,
   fileCommandEnv,
   containerRunnerEnv,
-  finishStepOutput
+  finishStepOutput,
+  logStepStderr
 } from './job-runtime';
 import { DEFAULT_CONTAINER_IMAGE } from './job-container';
 
@@ -220,14 +221,14 @@ export async function executeNodeAction(
 
       if (result.success) {
         if (result.stderr) {
-          logger.warn(result.stderr.trim());
+          logStepStderr(result.stderr, 'warn', runtime);
         }
         return { success: true, outputs };
       }
 
       logger.error(`JavaScript action failed: ${result.error}`);
       if (result.stderr) {
-        logger.error(result.stderr.trim());
+        logStepStderr(result.stderr, 'error', runtime);
       }
       return { success: false, outputs, error: result.error };
     } finally {
