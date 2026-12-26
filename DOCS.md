@@ -133,7 +133,7 @@ secureci run wf.yml --environment production
 
 ### Values from files (`--env-file`, `--secret-file`, `--input-file`, `--var-file`)
 
-Each of `--env`, `--secret`, `--input` and `--var` has a file counterpart that reads `KEY=value` pairs from a `.env`-style file (since v0.6.0):
+Each of `--env`, `--secret`, `--input` and `--var` has a file counterpart that reads `KEY=value` pairs from a `.env`-style file:
 
 ```bash
 secureci run wf.yml --env-file .env --secret-file .secrets \
@@ -167,7 +167,7 @@ multi-line values work in double quotes
 
 ### Deployment environments (`run --environment`)
 
-`run --environment <name>` gives the jobs that declare that deployment `environment:` its secrets and vars, as on GitHub (since v1.8.0). Name each environment's files under `environments:` in `~/.secureci/config.yml`:
+`run --environment <name>` gives the jobs that declare that deployment `environment:` its secrets and vars, as on GitHub. Name each environment's files under `environments:` in `~/.secureci/config.yml`:
 
 ```yaml
 # ~/.secureci/config.yml
@@ -203,7 +203,7 @@ secureci config set environments.production.secret-file /home/me/secrets/product
 | `--container-memory <limit>` | Memory limit, e.g. `512m`                                                                                                                                                                                                                                         |
 | `--no-network`               | Disable container network access (networking is on by default, like GitHub-hosted runners)                                                                                                                                                                        |
 | `--allow-network`            | Allow container network access; only needed to override `allow-network: false` in the config file                                                                                                                                                                 |
-| `--registry-login`           | Pull job and service container images that set `credentials:` with them (see [The job's `container:`](#the-jobs-container)). Off by default (since v1.2.0)                                                                                                        |
+| `--registry-login`           | Pull job and service container images that set `credentials:` with them (see [The job's `container:`](#the-jobs-container)). Off by default                                                                                                                       |
 
 `containerd` is driven via its Docker-CLI-compatible front-end, [`nerdctl`](https://github.com/containerd/nerdctl).
 
@@ -216,7 +216,7 @@ secureci config set environments.production.secret-file /home/me/secrets/product
   2. `--container-image`, for every job.
   3. The job's `runs-on` label, mapped to a runner-like image: `ubuntu-latest` → `catthehacker/ubuntu:act-latest`, `ubuntu-24.04` / `22.04` / `20.04` → `catthehacker/ubuntu:act-24.04` / `act-22.04` / `act-20.04` (the images nektos/act uses, with Node.js, git, curl and common runner tools). Add or override labels with `runner-images` in the config file (below).
   4. `container-image` from the config file, else `catthehacker/ubuntu:act-22.04`, for labels with no mapping (self-hosted, custom), with a warning. `windows-*` / `macos-*` jobs also run in this Linux image, with a warning.
-- In a container, each job is also warned about once for what won't work on Linux (since v1.8.0; up to v1.7.2 only the image warning above was printed), naming the steps: `shell: cmd` or `shell: powershell` (from the step or `defaults.run`; on any job); on `windows-*` / `macos-*` jobs, `shell: pwsh` (it works only if the image has PowerShell) and `run:` scripts with a drive path such as `C:\`, `/Users/runner` or `/Applications/`; and on `windows-*` jobs, `run:` steps with no shell, which GitHub runs with `pwsh` but here run with `bash`. These are warnings only. Steps inside composite actions aren't inspected.
+- In a container, each job is also warned about once for what won't work on Linux, naming the steps: `shell: cmd` or `shell: powershell` (from the step or `defaults.run`; on any job); on `windows-*` / `macos-*` jobs, `shell: pwsh` (it works only if the image has PowerShell) and `run:` scripts with a drive path such as `C:\`, `/Users/runner` or `/Applications/`; and on `windows-*` jobs, `run:` steps with no shell, which GitHub runs with `pwsh` but here run with `bash`. These are warnings only. Steps inside composite actions aren't inspected.
 - The runner images are large (about 2 GB unpacked) and pulled on first use.
 - JavaScript actions run with the image's own `node`. If an image has no Node.js (e.g. a plain `ubuntu:22.04` via `--container-image`), they fail with a clear error.
 - `jobs.<id>.services` are supported: see [Service Containers](#service-containers-jobsidservices).
@@ -224,11 +224,11 @@ secureci config set environments.production.secret-file /home/me/secrets/product
 
 ### The job's `container:`
 
-`jobs.<id>.container` takes `image`, `env`, `options`, `ports` and `volumes`, checked like [service containers](#service-containers-jobsidservices) (since v1.1.0; up to v1.0.1 `options`, `volumes` and `ports` were ignored with a warning):
+`jobs.<id>.container` takes `image`, `env`, `options`, `ports` and `volumes`, checked like [service containers](#service-containers-jobsidservices):
 
 - `options` (e.g. `--user 1001 --shm-size 1g --cpus 2`) are passed to the container engine. Options that would give the container access to this machine (`--privileged`, `--cap-add`, `--security-opt`, `--device`, host namespaces such as `--network`/`--pid`, and mounts via `-v`/`--mount`/`--volumes-from`) are refused, failing the job. `--entrypoint` and `--workdir`/`-w` are ignored with a warning, since the CLI sets them itself (the container idles and steps run in the mounted workspace), as are `--memory`/`-m`/`--memory-swap` when `--container-memory` is set, so your limit wins.
 - `volumes` may be named or anonymous volumes, or bind mounts of paths inside the workspace (not its `.git`); anything else fails the job. `ports` are published as given.
-- `credentials` (`username`, `password`) are warned about and not used, unless you pass `--registry-login`; otherwise log in yourself with `docker login`. With `--registry-login` (since v1.2.0), the image is pulled with them before the container starts: the CLI logs in to a private, temporary config (a `0700` directory as `DOCKER_CONFIG`, or podman's `REGISTRY_AUTH_FILE`), sends the password on stdin (never on the command line), pulls, and deletes the config right away, so the credentials don't outlive the pull and your own `~/.docker/config.json` is never touched. Docker's current context is kept. The password is masked in logs. The registry is the image's first path component when it names a host (`ghcr.io/...`, `registry.example.com:5000/...`, `localhost/...`), else Docker Hub. Missing values, or a failed login or pull, fail the job. The same applies to `services.<id>.credentials`.
+- `credentials` (`username`, `password`) are warned about and not used, unless you pass `--registry-login`; otherwise log in yourself with `docker login`. With `--registry-login`, the image is pulled with them before the container starts: the CLI logs in to a private, temporary config (a `0700` directory as `DOCKER_CONFIG`, or podman's `REGISTRY_AUTH_FILE`), sends the password on stdin (never on the command line), pulls, and deletes the config right away, so the credentials don't outlive the pull and your own `~/.docker/config.json` is never touched. Docker's current context is kept. The password is masked in logs. The registry is the image's first path component when it names a host (`ghcr.io/...`, `registry.example.com:5000/...`, `localhost/...`), else Docker Hub. Missing values, or a failed login or pull, fail the job. The same applies to `services.<id>.credentials`.
 
 ### Security: what runs where
 
@@ -237,7 +237,7 @@ secureci config set environments.production.secret-file /home/me/secrets/product
 
 - On the host, steps and actions don't inherit your shell's environment: only `PATH`, `HOME`, locale, temp-dir, proxy/CA and container-client variables are passed, plus the runner's `GITHUB_*` / `RUNNER_*` variables and the workflow's own `env:`. Pass anything else explicitly with `--env NAME` (value from your shell) or `--env NAME=value`, and secrets with `--secret NAME`.
 - In container mode, env values never appear on the container client's command line (see [Secret Masking](#secret-masking) below). A Docker action's `args` do; the CLI warns when a secret ends up there.
-- In container mode, the working copy's `.git` is mounted **read-only**, so a step can't plant hooks or config that later run on your machine (since v0.8.0). Steps that write to `.git` (`git commit`, `git fetch`, ...) fail; with `--no-local-checkout` it stays writable.
+- In container mode, the working copy's `.git` is mounted **read-only**, so a step can't plant hooks or config that later run on your machine. Steps that write to `.git` (`git commit`, `git fetch`, ...) fail; with `--no-local-checkout` it stays writable.
 - Built-in artifact and cache actions (and `actions/checkout` with `path:`) never follow a symlink out of the workspace: such paths are skipped on upload, and a destination that resolves outside the workspace fails the step. Symlinks inside a download destination are replaced, not written through.
 - Image references are validated, so an action's `image` can't smuggle `docker run` options.
 
@@ -246,9 +246,9 @@ secureci config set environments.production.secret-file /home/me/secrets/product
 `actions/checkout` of the repository being run (no `repository:` input, or the current repository) doesn't clone anything: the workspace already is your working copy, so later steps see your uncommitted changes, no network or token is needed, and your `.git` is never touched. The step's `ref` and `commit` outputs are `github.ref` and `github.sha`.
 
 - `path:` copies the working copy into that subdirectory (skipping the copy itself) and removes it when the job ends. A non-empty directory there that the CLI didn't create is never overwritten; the step fails instead.
-- `ref:` other than the current one: with a `path:`, if your local repository has that ref (a tag, branch, commit, or a branch of `origin`), the step checks it out there from a local clone (since v1.1.0). Nothing is fetched from the network and your `.git` is only read. The `ref` and `commit` outputs are that ref and its commit, and the clone is removed when the job ends. Without a `path:` the step warns and uses your working copy, which is never replaced.
-- A `ref:` (with a `path:`) that isn't in the local repository (e.g. `refs/pull/1/merge`) is warned about and the working copy is used, unless you pass **`--fetch-refs`** (since v1.2.0). With it, the ref is fetched from your repository's `origin` into the `path:` clone only: the fetched objects never land in your repository. Fetching uses your git credentials; a `token:` input or `secrets.GITHUB_TOKEN` is also sent, but only over `https` to the server's own host (`GITHUB_SERVER_URL`, default `github.com`), and through the environment, not the command line. git never prompts. A ref that can't be fetched fails the step. Without `--fetch-refs` a run never touches the network for a checkout. `--no-local-checkout` runs the real action instead.
-- `fetch-depth:` applies to a `ref:` checked out into a `path:` (from the local repository or fetched): the clone has that many commits of history, `1` by default as on GitHub, `0` for all of it (since v1.2.0; up to v1.1.0 a local `ref:` clone got all of it). The working copy itself, and a plain `path:` copy of it, keep whatever history your clone has.
+- `ref:` other than the current one: with a `path:`, if your local repository has that ref (a tag, branch, commit, or a branch of `origin`), the step checks it out there from a local clone. Nothing is fetched from the network and your `.git` is only read. The `ref` and `commit` outputs are that ref and its commit, and the clone is removed when the job ends. Without a `path:` the step warns and uses your working copy, which is never replaced.
+- A `ref:` (with a `path:`) that isn't in the local repository (e.g. `refs/pull/1/merge`) is warned about and the working copy is used, unless you pass **`--fetch-refs`**. With it, the ref is fetched from your repository's `origin` into the `path:` clone only: the fetched objects never land in your repository. Fetching uses your git credentials; a `token:` input or `secrets.GITHUB_TOKEN` is also sent, but only over `https` to the server's own host (`GITHUB_SERVER_URL`, default `github.com`), and through the environment, not the command line. git never prompts. A ref that can't be fetched fails the step. Without `--fetch-refs` a run never touches the network for a checkout. `--no-local-checkout` runs the real action instead.
+- `fetch-depth:` applies to a `ref:` checked out into a `path:` (from the local repository or fetched): the clone has that many commits of history, `1` by default as on GitHub, `0` for all of it. The working copy itself, and a plain `path:` copy of it, keep whatever history your clone has.
 - `submodules: true` / `recursive` warns when a submodule isn't initialized in your working copy. Run `git submodule update --init --recursive` first. Other inputs are ignored.
 - Checkouts of **other** repositories run the real action, which needs a token: pass one with `--secret GITHUB_TOKEN` (reads `$GITHUB_TOKEN`). It becomes both `secrets.GITHUB_TOKEN` and `github.token`. No token is picked up implicitly, since every action in the run could read it.
 - `--no-local-checkout` runs the real action for the current repository too.
@@ -266,9 +266,9 @@ secureci config path                           # print the config file location
 secureci config set --local parallel 2         # edit the repository's secureci.yml instead
 ```
 
-Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, `environments.<name>.secret-file` and `environments.<name>.var-file` (see [Deployment environments](#deployment-environments-run---environment); since v1.8.0), and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
+Supported keys: `container-runtime`, `container-image`, `container-timeout`, `container-memory`, `allow-network`, `parallel`, `isolate-workspace` and `concurrency` (see [Parallel jobs](#parallel-jobs---parallel)), `env-file`, `secret-file`, `input-file`, `var-file`, `runner-images.<label>`, `environments.<name>.secret-file` and `environments.<name>.var-file` (see [Deployment environments](#deployment-environments-run---environment)), and `profiles.<name>.<key>` (see [profiles](#repository-config-and-profiles-secureciyml---profile)).
 
-`secureci config set` keeps the file's comments and layout. With `--local`, `config path|list|get|set|unset` use the repository's `secureci.yml` (at the git root); `config list --local` shows only the values set there (since v1.3.0).
+`secureci config set` keeps the file's comments and layout. With `--local`, `config path|list|get|set|unset` use the repository's `secureci.yml` (at the git root); `config list --local` shows only the values set there.
 
 `env-file`, `secret-file`, `input-file` and `var-file` are default files for the matching `run` flags ([Values from files](#values-from-files---env-file---secret-file---input-file---var-file)). `config set` stores one path; edit the file by hand for a list, read in order:
 
@@ -296,7 +296,7 @@ runner-images:
 
 ## Repository config and profiles (`secureci.yml`, `--profile`)
 
-A workflow that runs on a private self-hosted runner, or in a container image only reachable inside a private network, can't run as-is on a laptop or in another CI. A **profile** swaps those values for ones that work there, without editing the workflow (since v1.3.0):
+A workflow that runs on a private self-hosted runner, or in a container image only reachable inside a private network, can't run as-is on a laptop or in another CI. A **profile** swaps those values for ones that work there, without editing the workflow:
 
 ```yaml
 # secureci.yml, at the repository root (commit it)
@@ -359,7 +359,7 @@ secureci config unset --local profiles.dev.workflow.runs-on
 
 ## Template injection checks (`validate`)
 
-GitHub substitutes every `${{ }}` expression into a `run:` script **before** the shell sees it. If the expression is text an outside contributor controls, such as a pull request title, that text becomes part of the script (since v0.6.0):
+GitHub substitutes every `${{ }}` expression into a `run:` script **before** the shell sees it. If the expression is text an outside contributor controls, such as a pull request title, that text becomes part of the script:
 
 ```yaml
 on: pull_request_target
@@ -404,7 +404,7 @@ Limitations: data that reaches a script indirectly (for example an untrusted val
 
 ## GITHUB_TOKEN permissions (`validate`)
 
-Every job gets a `GITHUB_TOKEN`. Without a `permissions:` block it gets the repository's (or organization's) default permissions, which on many repositories is read/write on every scope. `secureci validate` flags workflows that leave the token broader than it needs to be. These findings are **warnings** (rule `secureci/permissions` in SARIF): they're reported, but validation still passes. A [policy](#permissions-policy) can make them errors (since v0.6.0).
+Every job gets a `GITHUB_TOKEN`. Without a `permissions:` block it gets the repository's (or organization's) default permissions, which on many repositories is read/write on every scope. `secureci validate` flags workflows that leave the token broader than it needs to be. These findings are **warnings** (rule `secureci/permissions` in SARIF): they're reported, but validation still passes. A [policy](#permissions-policy) can make them errors.
 
 | Finding                        | Reported at             | When                                                                                                                                                           |
 | ------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -442,7 +442,7 @@ jobs:
 repository's privileges (a "pwn request"). Workflows triggered by
 `pull_request_target` or `workflow_run` run with the base repository's secrets
 and a read/write `GITHUB_TOKEN`, even when the pull request (or the run that
-triggered them) came from a fork (since v0.6.0).
+triggered them) came from a fork.
 
 ```yaml
 on: pull_request_target
@@ -469,7 +469,7 @@ jobs:
   refuses to check out a fork's code under these triggers unless the step sets
   `allow-unsafe-pr-checkout: true`
   ([changelog](https://github.blog/changelog/2026-06-18-safer-pull_request_target-defaults-for-github-actions-checkout/)).
-  The finding stays an **error** either way, and since v0.7.0 its message says
+  The finding stays an **error** either way, and its message says
   which case applies:
   - v7, a floating major tag (`@v4`), a branch (`@main`) or no version: the
     checkout is refused by default, so the step fails until someone adds the
@@ -486,7 +486,7 @@ jobs:
   pull request's code before applying the label.
 - **Warning instead of error** when the checkout step carries a
   `# secureci-allow dangerous-trigger: <reason>` comment, at the end of the
-  step's first line or on a line of its own directly above it (since v0.7.0).
+  step's first line or on a line of its own directly above it.
   Use it when a
   team accepts the risk, for example while workflows still track the org's own
   actions on `@main`. The warning names the comment and quotes the reason, so
@@ -577,7 +577,7 @@ To fix unpinned actions, run [`secureci pin --contract <file>`](#pin-actions-to-
 
 ### Requiring a lockfile
 
-A governance policy can require every repository to commit a lockfile that covers what its workflows use (since v0.5.0):
+A governance policy can require every repository to commit a lockfile that covers what its workflows use:
 
 ```yaml
 lockfile:
@@ -592,7 +592,7 @@ lockfile:
 
 ### Permissions policy
 
-A governance policy can turn the [GITHUB_TOKEN permissions](#github_token-permissions-validate) checks into rules whose violations are **errors** (since v0.6.0):
+A governance policy can turn the [GITHUB_TOKEN permissions](#github_token-permissions-validate) checks into rules whose violations are **errors**:
 
 ```yaml
 permissions:
@@ -610,7 +610,7 @@ permissions:
 
 ### Forbidding triggers
 
-A governance policy can forbid events outright, whatever the workflow does with them (since v0.6.0):
+A governance policy can forbid events outright, whatever the workflow does with them:
 
 ```yaml
 forbidden-triggers:
@@ -625,7 +625,7 @@ calls runs under the caller's event. The value must be a list of strings.
 
 ### Advisory severity threshold
 
-`secureci validate` flags actions with [known security advisories](#known-security-advisories). By default, critical and high advisories are errors and medium and low ones are warnings. A governance policy can move that line (since v0.6.0):
+`secureci validate` flags actions with [known security advisories](#known-security-advisories). By default, critical and high advisories are errors and medium and low ones are warnings. A governance policy can move that line:
 
 ```yaml
 advisories:
@@ -636,7 +636,7 @@ Findings at or above `fail-on` become errors and the rest warnings. Any other va
 
 ### Governance policies from another repository
 
-A platform team can keep one governance policy in a governance repo and enforce it on every repository. Pass `--contract` the same `owner/repo/path@ref` form as a remote reusable workflow (since v0.4.0):
+A platform team can keep one governance policy in a governance repo and enforce it on every repository. Pass `--contract` the same `owner/repo/path@ref` form as a remote reusable workflow:
 
 ```bash
 secureci validate .github/workflows/deploy.yml \
@@ -650,12 +650,12 @@ secureci validate .github/workflows/deploy.yml \
 
 ### Governance policy limitations (v1 scope)
 
-- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched. Text output then warns once per `validate` run, with the number of distinct references that weren't inspected (`docker://` ones don't count; with `--contract-recurse none`, local ones do; since v1.8.0; up to v1.7.2 nothing was printed). `--format json` and `sarif` output, validity and exit codes are unaffected.
+- Without `--contract-recurse all`, **remote** composite actions and reusable workflows are not inspected; only the reference itself is matched. Text output then warns once per `validate` run, with the number of distinct references that weren't inspected (`docker://` ones don't count; with `--contract-recurse none`, local ones do). `--format json` and `sarif` output, validity and exit codes are unaffected.
 - **`strategy.matrix` jobs** are checked once against the job's `steps:` as authored, not once per combination: `uses:` can't contain expressions, so a matrix can only change _whether_ steps run (via `if:`), not which actions they use.
-- **`if:` conditions** are decided only from what's known without running the workflow, tried for each of the workflow's triggers (a step's `if:` and those of its job, composite actions and called workflows are combined per trigger; since v1.1.0). A condition is decided only when it is for **every** trigger:
+- **`if:` conditions** are decided only from what's known without running the workflow, tried for each of the workflow's triggers (a step's `if:` and those of its job, composite actions and called workflows are combined per trigger). A condition is decided only when it is for **every** trigger:
   - constants, `success()` / `always()`, and `github.event_name`;
-  - `github.ref` / `github.ref_name` where the trigger pins them (since v1.2.0): a `push` filtered only by `branches:` (or only by `tags:`) runs only for those refs, so `branches: [main]` makes `github.ref` `refs/heads/main`. With globs or several patterns, only the start is known: `tags: ['v*']` decides `startsWith(github.ref, 'refs/tags/')` (true) and `github.ref == 'refs/heads/main'` (false), but not `github.ref == 'refs/tags/v1.0.0'`. `pull_request` runs on `refs/pull/...`; `pull_request_target` on the base branch, as its `branches:` filter says. An unfiltered `push`, `schedule` and other events leave the ref unknown;
-  - `inputs.<name>` of a declared `workflow_dispatch` input is `null` on the workflow's other triggers (they have no inputs; since v1.2.0). On `workflow_dispatch` itself an input is known only when it can't vary (a `choice` with a single option): a `default` can be overridden by whoever dispatches, so it isn't assumed.
+  - `github.ref` / `github.ref_name` where the trigger pins them: a `push` filtered only by `branches:` (or only by `tags:`) runs only for those refs, so `branches: [main]` makes `github.ref` `refs/heads/main`. With globs or several patterns, only the start is known: `tags: ['v*']` decides `startsWith(github.ref, 'refs/tags/')` (true) and `github.ref == 'refs/heads/main'` (false), but not `github.ref == 'refs/tags/v1.0.0'`. `pull_request` runs on `refs/pull/...`; `pull_request_target` on the base branch, as its `branches:` filter says. An unfiltered `push`, `schedule` and other events leave the ref unknown;
+  - `inputs.<name>` of a declared `workflow_dispatch` input is `null` on the workflow's other triggers (they have no inputs). On `workflow_dispatch` itself an input is known only when it can't vary (a `choice` with a single option): a `default` can be overridden by whoever dispatches, so it isn't assumed.
   - Everything else (`matrix`, `steps`, `failure()`, `hashFiles()`, ...) is unknown.
   - A required action whose every occurrence **can never run** for the workflow's triggers (e.g. `if: github.event_name == 'release'` in a workflow `on: [push, pull_request]`) is an **error**. Occurrences that never run aren't used for ordering either.
   - One whose occurrences depend on something unknown, or run for only some triggers, is a **warning** that it may be skipped. One that runs for every trigger (e.g. `if: github.event_name == 'push'` in an `on: push` workflow) isn't reported.
@@ -688,7 +688,7 @@ secureci inventory --dry-run --offline              # don't resolve over the net
 
 Each entry carries `uses`, `kind`, `owner`, `repo`, `ref`, whether it's `pinned` to a full commit SHA, the `resolvedSha`, and the call `paths` where it appears. Tags and branches are resolved with `git ls-remote` (or the API when a token is available); `--offline` resolves only already-pinned refs.
 
-**Transitive dependencies.** Remote composite actions and remote reusable workflows are downloaded at their resolved commit, and the actions they use are added too, up to 10 levels deep (since v0.5.0). These entries carry `via`: the references that pull them in. Node and Docker actions have no `uses:` to follow. A downloaded `action.yml` needs only `runs:` (a reusable workflow only `jobs:`), as on GitHub (since v1.7.0; up to v1.6.1 one without `name:` or `description:` was reported as unreadable and its own actions were left out). Downloads use the action cache. With `--offline`, only already-cached actions are followed. If one can't be downloaded, a warning names it and the actions it uses are left out.
+**Transitive dependencies.** Remote composite actions and remote reusable workflows are downloaded at their resolved commit, and the actions they use are added too, up to 10 levels deep. These entries carry `via`: the references that pull them in. Node and Docker actions have no `uses:` to follow. A downloaded `action.yml` needs only `runs:` (a reusable workflow only `jobs:`), as on GitHub. Downloads use the action cache. With `--offline`, only already-cached actions are followed. If one can't be downloaded, a warning names it and the actions it uses are left out.
 
 **Progress.** Online runs print a notice and then progress to stderr, in four phases: resolving tags, reading actions for the actions they use, checking repositories, and checking [security advisories](#known-security-advisories). In a terminal each phase updates one line in place (`Reading actions [3/12] org/action@v2`); in CI logs it prints one line per item. Stdout stays clean, so `--dry-run` JSON can be piped. `--offline` reads only the cache and shows no progress.
 
@@ -707,8 +707,8 @@ secureci inventory --check         # compare against secureci.lock, fail on drif
 ```
 
 - **Bare `secureci inventory`** writes `secureci.lock` the first time (when none exists), and drift-checks against it on later runs.
-- **`--check` / `--compare`** always compares and fails (non-zero) when a `uses:` reference now resolves to a different commit than recorded (a moved tag), a new action isn't in the lock yet, a locked repository's identity changed, or an action can't be verified (below). Use it in CI. On drift or a changed identity it also prints one line about the [SecureCI GitHub App](https://secure-ci.dev), which can run the same check on every repository in an organisation daily (since v1.7.2).
-- **`--update-lock` / `--update-lockfile`** accepts the current state by rewriting the lock. Review the diff, then commit it. Given only some workflow files (`secureci inventory .github/workflows/ci.yml --update-lock`), it locks what those files use and keeps the other workflows' entries as they were locked, including the actions those pull in; entries no workflow uses any more are dropped. If another workflow can't be read, every previous entry is kept, with a warning. When the only lockfile is GitHub's `actions.lock`, the other workflows' entries are carried over from it into the new `secureci.lock` (all of them, since `actions.lock` doesn't say which entries are transitive). Up to v1.0.0, file arguments rewrote the lock from those files alone, dropping every other workflow's entries.
+- **`--check` / `--compare`** always compares and fails (non-zero) when a `uses:` reference now resolves to a different commit than recorded (a moved tag), a new action isn't in the lock yet, a locked repository's identity changed, or an action can't be verified (below). Use it in CI. On drift or a changed identity it also prints one line about the [SecureCI GitHub App](https://secure-ci.dev), which can run the same check on every repository in an organisation daily.
+- **`--update-lock` / `--update-lockfile`** accepts the current state by rewriting the lock. Review the diff, then commit it. Given only some workflow files (`secureci inventory .github/workflows/ci.yml --update-lock`), it locks what those files use and keeps the other workflows' entries as they were locked, including the actions those pull in; entries no workflow uses any more are dropped. If another workflow can't be read, every previous entry is kept, with a warning. When the only lockfile is GitHub's `actions.lock`, the other workflows' entries are carried over from it into the new `secureci.lock` (all of them, since `actions.lock` doesn't say which entries are transitive).
 
 The lockfile is plain JSON, safe to commit and diff:
 
@@ -734,15 +734,15 @@ The lockfile is plain JSON, safe to commit and diff:
 - **Transitive dependencies are locked too**, with `via` showing what pulls each one in. A moved tag inside an action you use fails the check like one in your own workflow.
 - **`owner_id` and `repo_id` are recorded when the GitHub API answers**, and left out when it doesn't (offline, rate-limited). Anonymous API calls are limited to 60 an hour, so set `GITHUB_TOKEN` for large repositories.
 - **A changed identity fails `--check`.** If a locked name now points at a repository with a different `repo_id` (deleted and re-created, the pattern behind repo-jacking) or a different `owner_id` (transferred, or the account re-registered), the check fails even when the commit matches. Identity is checked only where the lock records it, and not with `--offline`.
-- **An action that can't be verified fails `--check`.** If a tag no longer resolves, or a SHA-pinned action's repository can no longer be read (deleted, renamed or made private), the check fails and names it, with the locked commit (since v0.5.1). A pinned commit resolves without the network, so SecureCI makes one lookup per pinned repository to confirm it still exists. A network outage fails the check the same way. With `--offline`, tags can't be resolved at all, so they are listed in a warning instead.
-- **Version 1 locks still work.** A lock written up to v0.4.0 (`{ "owner/repo@ref": "<sha>" }`) is still checked; it has no identities, and transitive dependencies show up as new until you run `--update-lock`, which writes version 2.
+- **An action that can't be verified fails `--check`.** If a tag no longer resolves, or a SHA-pinned action's repository can no longer be read (deleted, renamed or made private), the check fails and names it, with the locked commit. A pinned commit resolves without the network, so SecureCI makes one lookup per pinned repository to confirm it still exists. A network outage fails the check the same way. With `--offline`, tags can't be resolved at all, so they are listed in a warning instead.
+- **Version 1 locks still work.** A lock in the older format (`{ "owner/repo@ref": "<sha>" }`) is still checked; it has no identities, and transitive dependencies show up as new until you run `--update-lock`, which writes version 2.
 
 ### GitHub's `actions.lock`
 
-GitHub's [workflow dependency lockfiles](https://docs.github.com/actions/concepts/security/workflow-dependency-lockfiles) ([generally available](https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available) since October 2026 on GitHub.com and GitHub Enterprise Cloud, including `*.ghe.com`; not on GitHub Enterprise Server) live at `.github/workflows/actions.lock` and are maintained by [`gh actions-lock`](https://github.com/github/gh-actions-lock). SecureCI reads them too (since v0.3.0):
+GitHub's [workflow dependency lockfiles](https://docs.github.com/actions/concepts/security/workflow-dependency-lockfiles) ([generally available](https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available) since October 2026 on GitHub.com and GitHub Enterprise Cloud, including `*.ghe.com`; not on GitHub Enterprise Server) live at `.github/workflows/actions.lock` and are maintained by [`gh actions-lock`](https://github.com/github/gh-actions-lock). SecureCI reads them too:
 
 - **`secureci.lock` comes first.** If it exists, SecureCI checks drift against it, not against `actions.lock`.
-- **With both, they must agree** (since v1.5.0). The runner enforces `actions.lock` while `--check` verifies `secureci.lock`, so when both exist bare `secureci inventory` and `--check` also compare the two files: an action in both, locked at a different commit or (where both record it) a different `owner_id` or `repo_id`, is an error naming each side, and the check fails. This only reads the files, so it works with `--offline` too. `--update-lock` still writes `secureci.lock` but warns about any disagreement. To fix one, run `gh actions-lock --relock` or `secureci inventory --update-lock` so both record the commit you trust. Entries in only one file aren't compared, since `gh actions-lock` can narrow refs (`v4` to `v4.2.1`) and records dependencies SecureCI doesn't follow. An `actions.lock` SecureCI can't read is a warning here. SecureCI never runs `gh actions-lock` or writes `actions.lock`. Up to v1.4.0, `actions.lock` was ignored when `secureci.lock` existed.
+- **With both, they must agree**. The runner enforces `actions.lock` while `--check` verifies `secureci.lock`, so when both exist bare `secureci inventory` and `--check` also compare the two files: an action in both, locked at a different commit or (where both record it) a different `owner_id` or `repo_id`, is an error naming each side, and the check fails. This only reads the files, so it works with `--offline` too. `--update-lock` still writes `secureci.lock` but warns about any disagreement. To fix one, run `gh actions-lock --relock` or `secureci inventory --update-lock` so both record the commit you trust. Entries in only one file aren't compared, since `gh actions-lock` can narrow refs (`v4` to `v4.2.1`) and records dependencies SecureCI doesn't follow. An `actions.lock` SecureCI can't read is a warning here. SecureCI never runs `gh actions-lock` or writes `actions.lock`.
 - **Otherwise, `actions.lock` is used.** Bare `secureci inventory` and `--check` compare each action's commit against `actions.lock` instead of creating `secureci.lock`. A moved ref or an action missing from the file fails, with a hint to run `gh actions-lock`.
 - **`--update-lock` always writes `secureci.lock`.** Use it to switch a repository to SecureCI's lockfile, for example on GitHub Enterprise Server, where `actions.lock` isn't available.
 
@@ -750,7 +750,7 @@ GitHub's [workflow dependency lockfiles](https://docs.github.com/actions/concept
 
 ## Pin actions to commit SHAs (`secureci pin`)
 
-A tag like `@v4` can be moved to different code at any time; a full commit SHA can't. `secureci pin` rewrites each tag or branch to the commit it points at now, and keeps the tag in a trailing comment so Dependabot and Renovate can still offer updates (since v0.6.0):
+A tag like `@v4` can be moved to different code at any time; a full commit SHA can't. `secureci pin` rewrites each tag or branch to the commit it points at now, and keeps the tag in a trailing comment so Dependabot and Renovate can still offer updates:
 
 ```yaml
 - uses: actions/checkout@v4
@@ -780,7 +780,7 @@ Each change is printed as `file:line owner/repo@v4 -> <sha12> (v4)`, followed by
 
 ## Update pinned actions (`secureci update`)
 
-Moving a SHA-pinned action to a new version by hand means looking up the new tag's commit and editing every workflow that uses it. `secureci update` does that in one step (since v1.4.0). It finds every reference to the action, whether pinned to a SHA or still on a tag or branch, and rewrites it to the new version's commit, with the version in a trailing comment:
+Moving a SHA-pinned action to a new version by hand means looking up the new tag's commit and editing every workflow that uses it. `secureci update` does that in one step. It finds every reference to the action, whether pinned to a SHA or still on a tag or branch, and rewrites it to the new version's commit, with the version in a trailing comment:
 
 ```yaml
 - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
@@ -811,7 +811,7 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 
 ## Known security advisories
 
-`secureci inventory` and `secureci validate` check the actions a workflow uses against the [GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Aactions) and report published vulnerabilities, such as [GHSA-mrrh-fwg8-r2c3](https://github.com/advisories/GHSA-mrrh-fwg8-r2c3) in `tj-actions/changed-files` before 46.0.1 (since v0.6.0).
+`secureci inventory` and `secureci validate` check the actions a workflow uses against the [GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Aactions) and report published vulnerabilities, such as [GHSA-mrrh-fwg8-r2c3](https://github.com/advisories/GHSA-mrrh-fwg8-r2c3) in `tj-actions/changed-files` before 46.0.1.
 
 ```
 [ERROR]   [ERROR] jobs.build.steps[3]: tj-actions/changed-files@v45.0.7 has a known security advisory: GHSA-mrrh-fwg8-r2c3 (CVE-2025-30066, high): ... Affected versions: < 46.0.1; first patched version: 46.0.1. https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
@@ -822,9 +822,9 @@ Each change is printed as `file:line <old reference> -> <sha12> (v7.0.1)`, follo
 - **Moving tags that can't be mapped.** If tags can't be listed (offline, or the repository can't be read anonymously), `v4` is compared as `4.0.0`, its lowest possible release. A match is reported as **may be affected**, always as a warning, never an error, because the release the tag points at isn't known. Pin a release tag or commit to check it exactly. An affected range that can't be read is reported the same way.
 - **Unknown versions.** A commit that isn't at any release tag, or a branch, has no version to compare. If its repository has advisories, an info line names them as an `unknown version`. It isn't counted as a finding.
 - **Severity.** In `validate`, findings use the rule `secureci/vulnerable-action`. Critical and high advisories are errors that fail validation. Medium, low and unrated ones are warnings. A governance policy can change the threshold with [`advisories: fail-on`](#advisory-severity-threshold). `inventory` reports findings (errors and warnings in text, an `advisories` array in `--dry-run` JSON), but they don't change its exit code. Use `validate` to gate on them.
-- **`--dry-run` JSON.** Each entry in `advisories` has `uses`, `ghsaId`, `cveId`, `severity`, `summary`, `url`, the affected `range`, `firstPatched`, the `version` compared, `approximate` (the "may be affected" case) and `path`. `advisoryUnknownVersions` lists `{ uses, advisories }` for references whose version couldn't be found. `advisoryUnchecked` lists `{ repo, reason }` for repositories whose advisories couldn't be looked up, so an empty `advisories` list isn't read as a clean result (since v1.7.0).
+- **`--dry-run` JSON.** Each entry in `advisories` has `uses`, `ghsaId`, `cveId`, `severity`, `summary`, `url`, the affected `range`, `firstPatched`, the `version` compared, `approximate` (the "may be affected" case) and `path`. `advisoryUnknownVersions` lists `{ uses, advisories }` for references whose version couldn't be found. `advisoryUnchecked` lists `{ repo, reason }` for repositories whose advisories couldn't be looked up, so an empty `advisories` list isn't read as a clean result.
 
-**Network, rate limits and caching.** Each distinct `owner/repo` is one request to the REST API: `GET /advisories?ecosystem=actions&affects=owner/repo` on `GITHUB_API_URL`, or on GitHub Enterprise Server's API when `GITHUB_SERVER_URL` is set. Requests use `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth token` when one is available. Advisories are public, so they work without a token, but anonymous requests are limited to 60 an hour. The GitHub Action passes its `github-token`. Responses are cached per repository under `~/.secureci/advisories/` for 24 hours. Up to 1,000 advisories for a repository are read: 100 per request, following the API's next-page links on the same host, up to 10 pages (since v1.1.0; up to v1.0.1 only the first 100 were read). If more remain, a warning names the repository, since later advisories weren't checked (since v1.2.0). A lookup whose later page fails isn't cached and is reported like any other API failure.
+**Network, rate limits and caching.** Each distinct `owner/repo` is one request to the REST API: `GET /advisories?ecosystem=actions&affects=owner/repo` on `GITHUB_API_URL`, or on GitHub Enterprise Server's API when `GITHUB_SERVER_URL` is set. Requests use `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth token` when one is available. Advisories are public, so they work without a token, but anonymous requests are limited to 60 an hour. The GitHub Action passes its `github-token`. Responses are cached per repository under `~/.secureci/advisories/` for 24 hours. Up to 1,000 advisories for a repository are read: 100 per request, following the API's next-page links on the same host, up to 10 pages. If more remain, a warning names the repository, since later advisories weren't checked. A lookup whose later page fails isn't cached and is reported like any other API failure.
 
 - **When the API can't answer** (network down, rate-limited, or a GitHub Enterprise Server without the advisory database), a warning names the repositories that weren't checked. This doesn't fail the run. A cache older than 24 hours is used if there is one, with a warning.
 - **`--offline`** (on both commands) makes no advisory requests and lists no tags. It uses cached advisories at any age, and warns about repositories with nothing cached. For `validate`, `--offline` also reads a remote `--contract` and `--contract-recurse all` actions only from the action cache.
@@ -860,9 +860,9 @@ jobs:
           # inventory: check                 # also fail when an action tag moved (needs a committed secureci.lock)
 ```
 
-The job fails if any workflow is invalid or violates the policy. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), `github-token`, and `app-url` (send results to the SecureCI GitHub App instead of checking; see [`secureci upload`](#send-results-to-the-secureci-github-app-secureci-upload), since v1.7.0).
+The job fails if any workflow is invalid or violates the policy. Inputs: `files`, `contract`, `contract-recurse`, `format`, `output`, `upload-sarif`, `inventory` (`check` to also run `secureci inventory --check` against `secureci.lock`, or GitHub's `actions.lock` when that is the only lockfile), `version` (which `@secureci/cli` to run), `github-token`, and `app-url` (send results to the SecureCI GitHub App instead of checking; see [`secureci upload`](#send-results-to-the-secureci-github-app-secureci-upload)).
 
-Reference the action by a [release tag](https://github.com/secure-ci/cli/releases) such as `v1.7.2`. There is no moving major tag (`@v1`, `@v0`), so a ref like that won't resolve. `secureci init workflow` fills in the tag matching your installed CLI. The action runs [`@secureci/cli`](https://www.npmjs.com/package/@secureci/cli) from npm via `npx`; by default it runs the CLI release matching the action's tag (since v0.8.0; up to v0.7.0 it ran `latest`); set the `version` input to run another one.
+Reference the action by a [release tag](https://github.com/secure-ci/cli/releases) such as `v1.7.2`. There is no moving major tag (`@v1`, `@v0`), so a ref like that won't resolve. `secureci init workflow` fills in the tag matching your installed CLI. The action runs [`@secureci/cli`](https://www.npmjs.com/package/@secureci/cli) from npm via `npx`; by default it runs the CLI release matching the action's tag; set the `version` input to run another one.
 
 ### Generate the workflow (`secureci init workflow`)
 
@@ -877,7 +877,7 @@ secureci init workflow --no-pin                           # keep tag refs (actio
 secureci init workflow --offline                          # pin only refs already in the action cache
 ```
 
-By default the actions in the file are pinned to commit SHAs, as [`secureci pin`](#pin-actions-to-commit-shas-secureci-pin) would do (`actions/checkout@<sha> # v4`), so the workflow runs exactly the code you reviewed (since v0.10.0). A ref that can't be resolved (no network, or not in the cache with `--offline`) keeps its tag and is reported; run `secureci pin` on the file later to pin it. Pass `--no-pin` to keep tags.
+By default the actions in the file are pinned to commit SHAs, as [`secureci pin`](#pin-actions-to-commit-shas-secureci-pin) would do (`actions/checkout@<sha> # v4`), so the workflow runs exactly the code you reviewed. A ref that can't be resolved (no network, or not in the cache with `--offline`) keeps its tag and is reported; run `secureci pin` on the file later to pin it. Pass `--no-pin` to keep tags.
 
 It refuses to overwrite an existing file unless you pass `--force`, and the file it writes passes `secureci validate` with no findings: `contents: read` at the top level, and `actions: read` plus `security-events: write` (for the upload) on the job. With uploads on, both the file (as a comment) and the command's output remind you that **code scanning must be enabled** for the repository (Settings > Code security; private repositories need GitHub Code Security) for the SARIF upload to work. If you can't enable it, use `--no-upload`.
 
@@ -914,7 +914,7 @@ These artifacts **support** controls; they don't make you compliant on their own
 
 When an organisation has the SecureCI GitHub App scan on its own runners
 (runner mode), each repository sends its results from a workflow instead of
-the App reading its files (since v1.7.0). `secureci upload --url <origin>`
+the App reading its files. `secureci upload --url <origin>`
 runs `secureci validate --format json` over the workflows and
 `secureci inventory --dry-run` on each, and sends that JSON to the App. No
 file contents are sent.
@@ -945,7 +945,7 @@ secureci-upload:
 
 `secureci org scan <org>` runs `validate` and `inventory` on every repository
 in a GitHub organisation (or user account) and packs the JSON results into one
-archive you can query, for example with `jq` (since v1.1.0). The
+archive you can query, for example with `jq`. The
 [organisation audit guide](https://secure-ci.dev/guides/audit-github-actions-organisation)
 has example queries.
 It runs [`org-scan.sh`](org-scan.sh), a short bash script you can also
@@ -987,8 +987,7 @@ The output directory holds:
   clone or advisories that couldn't be checked.
 
 Nothing else is written: no source code, and not your token. List the
-archive with `tar -tzf secureci-org-scan-<org>.tar.gz` (since v1.7.2; up to
-v1.7.1 the script asked you to email the archive to us).
+archive with `tar -tzf secureci-org-scan-<org>.tar.gz`.
 
 A scan is a one-off snapshot. To keep every repository checked, with drift
 history, alerts and fix pull requests, use the
@@ -1071,13 +1070,13 @@ jobs:
 
 ### Parallel jobs (`--parallel`)
 
-Like on GitHub, jobs run concurrently: a job starts as soon as every job it `needs:` is done, and matrix combinations run side by side (since v0.6.0).
+Like on GitHub, jobs run concurrently: a job starts as soon as every job it `needs:` is done, and matrix combinations run side by side.
 
-| Flag                   | Description                                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--parallel <n>`       | Run up to `n` jobs at once, counting each matrix combination as a job. Default: the number of CPUs. `1` runs jobs one after another, in order    |
-| `--isolate-workspace`  | Run each job (and matrix combination) in its own copy of the working copy, removed when the job ends. Config: `isolate-workspace` (since v1.1.0) |
-| `--concurrency <mode>` | How jobs sharing a `concurrency:` group run: `serialize` (default) or `github`. Config: `concurrency` (since v1.2.0)                             |
+| Flag                   | Description                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--parallel <n>`       | Run up to `n` jobs at once, counting each matrix combination as a job. Default: the number of CPUs. `1` runs jobs one after another, in order |
+| `--isolate-workspace`  | Run each job (and matrix combination) in its own copy of the working copy, removed when the job ends. Config: `isolate-workspace`             |
+| `--concurrency <mode>` | How jobs sharing a `concurrency:` group run: `serialize` (default) or `github`. Config: `concurrency`                                         |
 
 ```bash
 secureci run .github/workflows/ci.yml --parallel 4
@@ -1091,14 +1090,14 @@ secureci config set parallel 2                       # persist a default
 - Each job gets its own container, service network, `$RUNNER_TEMP`, step files and container env file. Artifacts and caches are shared by the run as on GitHub, and saving the same cache key from two jobs at once is safe (the first save wins). Remote actions needed by several jobs are downloaded once.
 - **Jobs share the working copy** by default: every job's container mounts the current directory (as does every job on the host). Jobs that write the same files at the same time, such as two matrix combinations both running `npm ci`, can interfere.
 - **`--isolate-workspace`** gives each job (and matrix combination) its own copy of the working copy instead, as each GitHub job gets its own checkout. The copy includes uncommitted changes, ignored files such as `node_modules` and `.git`, and uses copy-on-write clones where the file system supports them (e.g. APFS, Btrfs, XFS); elsewhere it's a full copy, which takes time and disk space for a large working copy. `github.workspace` and `$GITHUB_WORKSPACE` are the copy. What a job writes there is discarded when it ends and never reaches your working copy, so pass files between jobs with artifacts, as on GitHub. Turn it on by default with `secureci config set isolate-workspace true`; `--no-isolate-workspace` overrides that. The alternative is `--parallel 1`.
-- In container mode, the job's copy is emptied from inside its container (as root) before the container is removed, so files a step created as root on a rootful engine don't block removing it. The same is done for an `actions/checkout` `path:` copy when its post step removes it (since v1.2.0). `.git` (mounted read-only) is removed on the host.
-- **Job-level `concurrency:`** groups are applied within the run (since v1.2.0; up to v1.1.0 they were only noted). The group is evaluated per job and matrix combination (with `github`, `inputs`, `vars`, `needs`, `matrix`), case-insensitively, and a job waits for its group before taking a `--parallel` slot:
+- In container mode, the job's copy is emptied from inside its container (as root) before the container is removed, so files a step created as root on a rootful engine don't block removing it. The same is done for an `actions/checkout` `path:` copy when its post step removes it. `.git` (mounted read-only) is removed on the host.
+- **Job-level `concurrency:`** groups are applied within the run. The group is evaluated per job and matrix combination (with `github`, `inputs`, `vars`, `needs`, `matrix`), case-insensitively, and a job waits for its group before taking a `--parallel` slot:
   - `--concurrency serialize` (default): jobs in the same group run **one at a time**, in the order they became ready, and all of them run. `cancel-in-progress` isn't applied (noted once at the start).
   - `--concurrency github`: as on GitHub, each group has at most one running and one pending job. A newer pending job **cancels** the older pending one, and with `cancel-in-progress: true` a newcomer cancels the running one. So three matrix combinations in one group run the first and the last, and the middle one is `cancelled`. Cancelled jobs are reported as such and the run fails, as with fail-fast.
   - Set a default with `secureci config set concurrency github`.
 - **Workflow-level `concurrency:`** isn't applied: a local run has no other runs to queue behind or cancel. The run notes this once at the start.
-- **Deployment `environment:`** secrets and vars are loaded only with [`--environment <name>`](#deployment-environments-run---environment), and protection rules are never applied. The run notes once, at the start, which jobs declare an environment that isn't loaded (since v1.8.0; up to v1.7.2 `environment:` was ignored silently).
-- **`id-token: write`** gets no OIDC token in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail. The run warns once, at the start, naming the jobs whose effective `permissions:` set `id-token: write` explicitly (`write-all` doesn't count; since v1.8.0; up to v1.7.2 there was no warning).
+- **Deployment `environment:`** secrets and vars are loaded only with [`--environment <name>`](#deployment-environments-run---environment), and protection rules are never applied. The run notes once, at the start, which jobs declare an environment that isn't loaded.
+- **`id-token: write`** gets no OIDC token in a local run, so cloud logins (AWS, Azure, Google Cloud) and provenance steps that need one will fail. The run warns once, at the start, naming the jobs whose effective `permissions:` set `id-token: write` explicitly (`write-all` doesn't count).
   Both follow `--job`, and a called reusable workflow reports its own jobs.
 - **Logs:** when more than one job can run at a time, every line is prefixed with its job's label, e.g. `[build (node: 20)] [INFO] Running: npm test` (a called workflow's jobs as `[call / build]`). Each job still logs its own step results and its `Job summary (<label>)`. With `--parallel 1`, or a single job, output has no prefixes and is the same as before.
 - The run's results list jobs in workflow order, whichever finished first.
@@ -1110,7 +1109,7 @@ Sidecar containers such as databases and caches start before the job's steps and
 
 - **Container mode:** the job gets its own network. Each service joins it under its service id, so steps reach it by hostname (`postgres:5432`), as on GitHub.
 - **Host mode** (`--container-runtime host`): services still run in containers (a container runtime is required). Steps reach them through their published `ports` on `localhost`.
-- `image`, `env`, `ports`, `volumes` and `options` (e.g. `--health-cmd ...`) are supported. Options that would give a service access to this machine (`--privileged`, `--cap-add`, `--security-opt`, `--device`, host namespaces such as `--network`/`--pid`, and mounts via `-v`/`--mount`/`--volumes-from`) are refused, failing the job (since v0.8.0). `volumes` may be named or anonymous volumes, or bind mounts of paths inside the workspace (not its `.git`). Steps start once every service with a health check reports healthy; an unhealthy service fails the job. `credentials` are used only with `--registry-login` (since v1.2.0; see [The job's `container:`](#the-jobs-container)); otherwise log in with `docker login`.
+- `image`, `env`, `ports`, `volumes` and `options` (e.g. `--health-cmd ...`) are supported. Options that would give a service access to this machine (`--privileged`, `--cap-add`, `--security-opt`, `--device`, host namespaces such as `--network`/`--pid`, and mounts via `-v`/`--mount`/`--volumes-from`) are refused, failing the job. `volumes` may be named or anonymous volumes, or bind mounts of paths inside the workspace (not its `.git`). Steps start once every service with a health check reports healthy; an unhealthy service fails the job. `credentials` are used only with `--registry-login` (see [The job's `container:`](#the-jobs-container)); otherwise log in with `docker login`.
 - `${{ job.services.<id>.ports['5432'] }}` is the host port a container port is published on; `job.services.<id>.id` and `.network` are also set.
 
 ### Artifacts and caching
@@ -1141,7 +1140,7 @@ secureci run .github/workflows/test.yml --job test --matrix node:20 --matrix os:
 secureci run .github/workflows/test.yml --matrix node:18 --matrix node:20 --dry-run
 ```
 
-`--matrix key:value` (repeatable) runs only the combinations that match, for both `run` and `run --dry-run` (since v0.6.0):
+`--matrix key:value` (repeatable) runs only the combinations that match, for both `run` and `run --dry-run`:
 
 - Combinations are filtered **after** `include`/`exclude` expansion, so an excluded combination can't be selected, while combinations added by `include` (and keys merged in by it) can.
 - The argument is split on the **first** colon, so values may contain colons: `--matrix image:node:20-alpine`.
@@ -1177,7 +1176,7 @@ Every step (`run:`, JavaScript and Docker actions) gets its own `$GITHUB_OUTPUT`
 
 Workflow commands printed to stdout are interpreted, in both the `::cmd::` and legacy `##[cmd]` syntax: `::add-mask::`, `::set-output`, `::save-state`, `::warning::`, `::error::`, `::notice::`, `::debug::`, `::group::`/`::endgroup::` and `::stop-commands::<token>` (nothing is interpreted until `::<token>::`). `::echo::` is hidden.
 
-Problem matchers work as on GitHub (since v1.8.0; up to v1.7.2 they were hidden). `::add-matcher::<file.json>` turns matching output lines, such as tsc, eslint or gcc messages, into annotations for the rest of the job, until `::remove-matcher owner=<owner>::` or `::remove-matcher::<file.json>`. Output is printed unchanged, then each match is logged as an error, warning or notice (`file:line:column: message (code)`, with the path as the tool printed it). A match doesn't fail the step. A matcher whose regexp times out (1 second, 3 attempts) is removed with a warning, and a file that can't be used gets a warning. The differences from GitHub:
+Problem matchers work as on GitHub. `::add-matcher::<file.json>` turns matching output lines, such as tsc, eslint or gcc messages, into annotations for the rest of the job, until `::remove-matcher owner=<owner>::` or `::remove-matcher::<file.json>`. Output is printed unchanged, then each match is logged as an error, warning or notice (`file:line:column: message (code)`, with the path as the tool printed it). A match doesn't fail the step. A matcher whose regexp times out (1 second, 3 attempts) is removed with a warning, and a file that can't be used gets a warning. The differences from GitHub:
 
 - stdout and stderr aren't interleaved: stderr is matched after stdout, with every matcher that was registered at any point during the step (so one added and removed around a command still sees its errors), and a multi-line match can't span the two.
 - Regexps run as JavaScript regexps. A file with one that doesn't compile is skipped; on GitHub a bad matcher file fails the step.
@@ -1198,7 +1197,7 @@ secureci run .github/workflows/ci.yml --event-name pull_request --event-path eve
 
 ### Default environment variables
 
-Steps receive the runner's default variables, derived from the local `github` context: `CI`, `GITHUB_ACTIONS`, `GITHUB_WORKFLOW`, `GITHUB_JOB`, `GITHUB_SHA`, `GITHUB_REF`, `GITHUB_REF_NAME`, `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_RUN_ID`, `GITHUB_RUN_NUMBER`, `GITHUB_RUN_ATTEMPT`, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH` (see above), `RUNNER_OS` (and `runner.os`: `Linux` in a container, Docker actions included; this machine's OS for steps run with `--container-runtime host`; since v1.8.0; up to v1.7.2 a container reported this machine's OS), `RUNNER_ARCH` (`X64`, `ARM64`, `ARM` or `X86`, from this machine; a job container runs on the same architecture; since v1.1.0), `RUNNER_TEMP` and `RUNNER_TOOL_CACHE` (`~/.secureci/toolcache`).
+Steps receive the runner's default variables, derived from the local `github` context: `CI`, `GITHUB_ACTIONS`, `GITHUB_WORKFLOW`, `GITHUB_JOB`, `GITHUB_SHA`, `GITHUB_REF`, `GITHUB_REF_NAME`, `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_OWNER`, `GITHUB_RUN_ID`, `GITHUB_RUN_NUMBER`, `GITHUB_RUN_ATTEMPT`, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH` (see above), `RUNNER_OS` (and `runner.os`: `Linux` in a container, Docker actions included; this machine's OS for steps run with `--container-runtime host`), `RUNNER_ARCH` (`X64`, `ARM64`, `ARM` or `X86`, from this machine; a job container runs on the same architecture), `RUNNER_TEMP` and `RUNNER_TOOL_CACHE` (`~/.secureci/toolcache`).
 
 ### Secret masking
 
@@ -1212,7 +1211,7 @@ SecureCI supports fetching and executing remote GitHub Actions:
 
 - **Composite Actions**: Full support for composite actions with multiple steps.
 - **JavaScript Actions** (node12, node16, node20, node22+): Runs `main` with the CLI's own Node.js binary, in the workspace, with `INPUT_*` (from `with:` or the input's `default`), `GITHUB_ACTION_PATH` and the file commands above. `pre:` of remote actions runs at job start, before any step, gated by `pre-if` (local actions, which usually come from the checkout, run it right before `main`); `post:` runs at the end of the job in reverse order, gated by `post-if` (default `always()`), with state from `$GITHUB_STATE` exposed as `STATE_*`.
-- **Docker Actions** (action type `runs.using: docker`): Builds the action's Dockerfile (or pulls a `docker://...` image) and runs it in its own container. Note: this is distinct from the job container that `--container-runtime` starts for `run:` steps and JavaScript actions. A built image is tagged `secureci-action-<hash>`, from a SHA-256 hash of the action's directory (since v1.0.0; up to v0.10.0 it was SHA-1). Images built up to v0.10.0 have different tags and are no longer used, so you can remove them with `docker rmi`.
+- **Docker Actions** (action type `runs.using: docker`): Builds the action's Dockerfile (or pulls a `docker://...` image) and runs it in its own container. Note: this is distinct from the job container that `--container-runtime` starts for `run:` steps and JavaScript actions. A built image is tagged `secureci-action-<hash>`, from a SHA-256 hash of the action's directory.
 - **Local Actions** (`uses: ./path/to/action`): Resolved relative to the workspace (the current directory), using `action.yml` or `action.yaml`.
 - **`docker://` steps** (`uses: docker://alpine:3.20`): Run the image directly, with `with.args` as its arguments and `with.entrypoint` as its entrypoint.
 - **Unresolvable actions fail the step**: A remote action that can't be fetched, a missing local action, or an unsupported `runs.using` fails the step (as on GitHub) instead of being skipped.
@@ -1231,8 +1230,7 @@ secureci run .github/workflows/ci.yml
 
 ## Library use
 
-`@secureci/cli` also exports its checks and fixes as functions (since
-v1.6.0). They work on file contents, never on paths on disk:
+`@secureci/cli` also exports its checks and fixes as functions. They work on file contents, never on paths on disk:
 
 - Files are a `RepoFiles` object: repository-relative path to text, e.g.
   `{ '.github/workflows/ci.yml': '…' }`. Local `./` actions and reusable
@@ -1259,16 +1257,15 @@ The exported API is `validate`, `buildInventory`, `lockEntries`, `diffLock`,
 `mergeLock`, `parseSecureciLockfile`, `parseGitHubLockfile`,
 `serializeSecureciLockfile`, `pinContent`, `applyEdits`, `parseActionSpec`,
 `updateContent`, `latestTag`, `memoryFiles` and `AdvisoryChecker`. Each
-returns what the matching command does for the same files. Since v1.7.0
-there are also `compareLockfiles` (where `secureci.lock` and `actions.lock`
+returns what the matching command does for the same files.
+There are also `compareLockfiles` (where `secureci.lock` and `actions.lock`
 disagree), `parsePipelineContractText` (read a governance policy),
 `setContract` and `secureciSteps` (set the `contract:` input on the
 `secure-ci/cli` steps of a workflow), and `renderInitWorkflow` (the file
 `secureci init workflow` writes; its `runnerUpload` option adds the
 upload job above, and `uploadOnly` renders that job as a workflow of its
 own). The package ships
-TypeScript declarations for every export (since v1.6.0; up to v1.5.0 it
-shipped JavaScript only); they document each function's options.
+TypeScript declarations for every export; they document each function's options.
 
 `@secureci/cli` needs Node.js. `@secureci/cli/core` exports the same
 functions with no Node.js built-ins, for other JavaScript runtimes; there,
